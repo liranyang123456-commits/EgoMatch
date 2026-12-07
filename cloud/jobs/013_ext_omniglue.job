@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# 013_ext_omniglue: OmniGlue (CVPR 2024) on every benchmark, in its CPU-only environment (job 011b_env_omniglue), on the
+# pairs the jobs 105-107 export (tools/bench_export.py -> tools/external_match.py -> tools/bench_import.py; the records
+# join the <bench>_ext runs under the method name omniglue).  Six threads of the host; no GPU.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+W="${EGOMATCH_WORKSPACE}"
+R="${W}/repos/omniglue"
+PY_MAIN="${W}/.venv/bin/python"
+PY_EXT="${W}/venvs/omniglue/bin/python"
+METHOD="${METHOD:-omniglue}"
+export CUDA_VISIBLE_DEVICES="" EGOMATCH_CPU_THREADS=3 OMP_NUM_THREADS=3 TF_NUM_INTRAOP_THREADS=3 TF_NUM_INTEROP_THREADS=2
+export PYTHONPATH="${R}/src:${R}:${PYTHONPATH:-}"
+cd "${W}"
+[[ -d "${EGOMATCH_WEIGHTS}/omniglue/og_export" ]] || { echo "OmniGlue environment / weights missing (job 011b)"; exit 1; }
+for bench in ${BENCHES:-scannet1500 megadepth1500 hpatches tum egodeform}; do   # 7-Scenes: job 108b (013c), after its download
+    case "${bench}" in
+        scannet1500) root="${EGOMATCH_DATA}/scannet_1500"; extra=(--step "${STEP:-1}") ;;
+        megadepth1500) root="${EGOMATCH_DATA}/megadepth_1500"; extra=(--step "${STEP:-1}") ;;
+        hpatches) root="${EGOMATCH_DATA}/hpatches/extracted"; extra=(--split all --step "${STEP:-1}") ;;
+        tum) root="${EGOMATCH_DATA}/tum_rgbd"; extra=(--per-stride 50) ;;
+        egodeform) root="${EGOMATCH_DATA}/egodeform_stride16"; extra=() ;;
+        7scenes) egomatch_wait_file "${EGOMATCH_DATA}/7scenes/.complete" 14400 || { echo "7-Scenes not complete: skipped"; continue; }; root="${EGOMATCH_DATA}/7scenes"; extra=(--per-scene 100) ;;
+        *) echo "unknown bench ${bench}" >&2; continue ;;
+    esac
+    dump="${EGOMATCH_RESULTS}/export/${bench}"
+    mkdir -p "${EGOMATCH_RESULTS}/export" "${EGOMATCH_RESULTS}/external"
+    [[ -s "${dump}/pairs.jsonl" ]] || {
+        echo "=== ${METHOD}: ${bench}  export  $(date '+%F %T')"
+        "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_export.py" --bench "${bench}" --root "${root}" "${extra[@]}" --roll 0 --out "${dump}" || continue; }
+    echo "=== ${METHOD}: ${bench}  match  $(date '+%F %T')"
+    "${PY_EXT}" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${dump}" --method "${METHOD}" \
+        --out "${EGOMATCH_RESULTS}/external/${bench}_${METHOD}.jsonl" 2>&1 | grep -v "Warning\|warn" | tail -n 3
+    echo "=== ${METHOD}: ${bench}  evaluate  $(date '+%F %T')"
+    "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_import.py" --dump "${dump}" --matches "${EGOMATCH_RESULTS}/external/${bench}_${METHOD}.jsonl" \
+        --run "${EGOMATCH_RESULTS}/bench/${bench}_ext" 2>&1 | tail -n 4
+done

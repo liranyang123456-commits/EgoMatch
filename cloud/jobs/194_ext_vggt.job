@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# 194_ext_vggt: VGGT (CVPR 2025) as a raw matcher in the main table -- job 118 (paused on 2026-12-06 02:38) with the export
+# step skipped where the pairs of the main table are exported already (results/export/<bench>: 5030 pairs at 0 degrees).
+# VGGT's track head follows a 16-pixel grid of image 0 into image 1 (tools/external_match.py, venvs/vggt); the matches are
+# evaluated in the main environment (tools/bench_import.py -> results/bench/<bench>_ext), as jobs 105-108 did for the other
+# external matchers.  About 6 GB of GPU memory and 0.5-1 s per pair: about 1.5 h next to a training run.  Resumable.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+W="${EGOMATCH_WORKSPACE}"
+R="${W}/repos/vggt"
+PY_MAIN="${W}/.venv/bin/python"
+PY_EXT="${W}/venvs/vggt/bin/python"
+export PYTHONPATH="${R}:${PYTHONPATH:-}"
+mkdir -p "${EGOMATCH_RESULTS}/external/_logs"
+cd "${W}"
+for bench in ${BENCHES:-scannet1500 megadepth1500 hpatches tum egodeform 7scenes}; do
+    case "${bench}" in
+        scannet1500) root="${EGOMATCH_DATA}/scannet_1500"; extra=(--step "${STEP:-1}") ;;
+        megadepth1500) root="${EGOMATCH_DATA}/megadepth_1500"; extra=(--step "${STEP:-1}") ;;
+        hpatches) root="${EGOMATCH_DATA}/hpatches/extracted"; extra=(--split all --step "${STEP:-1}") ;;
+        tum) root="${EGOMATCH_DATA}/tum_rgbd"; extra=(--per-stride 50) ;;
+        7scenes) root="${EGOMATCH_DATA}/7scenes"; extra=(--per-scene 100) ;;
+        egodeform) root="${EGOMATCH_DATA}/egodeform_stride16"; extra=() ;;      # held-out scenes, chained observed flow
+        *) echo "unknown bench ${bench}" >&2; continue ;;
+    esac
+    dump="${EGOMATCH_RESULTS}/export/${bench}"
+    out="${EGOMATCH_RESULTS}/external/${bench}_vggt.jsonl"
+    if [[ ! -s "${dump}/export_meta.json" ]]; then
+        echo "=== vggt: ${bench}  export  $(date '+%F %T')"
+        "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_export.py" --bench "${bench}" --root "${root}" "${extra[@]}" --roll 0 --out "${dump}" || continue
+    else
+        echo "=== vggt: ${bench}  pairs exported already: $(wc -l < "${dump}/pairs.jsonl")"
+    fi
+    echo "=== vggt: ${bench}  match  $(date '+%F %T')"
+    "${PY_EXT}" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${dump}" --method vggt \
+        --weights "${EGOMATCH_WEIGHTS}/vggt" --out "${out}" 2>&1 | stdbuf -oL grep -v "Warning\|warn" \
+        | tee "${EGOMATCH_RESULTS}/external/_logs/${bench}_vggt.match.log" | tail -n 3
+    echo "=== vggt: ${bench}  evaluate  $(date '+%F %T')"
+    "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_import.py" --dump "${dump}" --matches "${out}" \
+        --run "${EGOMATCH_RESULTS}/bench/${bench}_ext" 2>&1 | tail -n 4
+done
+echo "=== done  $(date '+%F %T')"

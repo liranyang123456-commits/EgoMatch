@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# 104y_rerun_xfeat: XFeat and XFeat* again with the keypoint budgets of their reference implementation (4096 / 10 000;
+# the baseline runs of 2026-12-04 used 2048 for every sparse method) on the four finished benchmarks, with the command
+# lines of the jobs 101-104.  The records of the two methods are moved once from records.jsonl to
+# records_xfeat2048.jsonl (kept for reference); run_bench then appends the new records and rebuilds summary.json.
+# Light lane, a few minutes per benchmark.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+python - <<'EOF'
+import json
+import os
+
+for run in ("md1500_raw", "scannet1500_raw", "hpatches_raw", "tum_raw"):
+    path = os.path.join(os.environ["EGOMATCH_RESULTS"], "bench", run, "records.jsonl")
+    old = path.replace("records.jsonl", "records_xfeat2048.jsonl")
+    if not os.path.isfile(path) or os.path.exists(old):
+        print(f"{run}: nothing to move ({'backup exists' if os.path.exists(old) else 'no records'})", flush=True)
+        continue
+    keep, moved = [], []
+    with open(path) as f:
+        for line in f:
+            try:
+                redo = json.loads(line).get("method") in ("xfeat", "xfeat_star")
+            except json.JSONDecodeError:
+                redo = False
+            (moved if redo else keep).append(line)
+    with open(old, "w") as f:
+        f.writelines(moved)
+    with open(path, "w") as f:
+        f.writelines(keep)
+    print(f"{run}: moved {len(moved)} records of xfeat / xfeat_star to {os.path.basename(old)}, kept {len(keep)}", flush=True)
+EOF
+python tools/run_bench.py --bench megadepth1500 --root "${EGOMATCH_DATA}/megadepth_1500" \
+    --methods xfeat xfeat_star --arms raw --estimators poselib cv2 --roma-variant outdoor \
+    --out "${EGOMATCH_RESULTS}/bench/md1500_raw"
+python tools/run_bench.py --bench scannet1500 --root "${EGOMATCH_DATA}/scannet_1500" \
+    --methods xfeat xfeat_star --arms raw --estimators poselib cv2 --roma-variant indoor \
+    --out "${EGOMATCH_RESULTS}/bench/scannet1500_raw"
+python tools/run_bench.py --bench hpatches --root "${EGOMATCH_DATA}/hpatches/extracted" --split all \
+    --methods xfeat xfeat_star --arms raw --estimators poselib cv2 --roma-variant outdoor \
+    --out "${EGOMATCH_RESULTS}/bench/hpatches_raw"
+python tools/run_bench.py --bench tum --root "${EGOMATCH_DATA}/tum_rgbd" --per-stride 50 \
+    --methods xfeat xfeat_star --arms raw --estimators poselib cv2 --roma-variant indoor \
+    --out "${EGOMATCH_RESULTS}/bench/tum_raw"

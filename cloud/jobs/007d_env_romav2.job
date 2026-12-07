@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# 007d_env_romav2: finish the RoMa v2 environment.  007c installed torch 2.11.0+cu130 (pulled in by fused-local-corr) but
+# torchvision 0.24.1, which needs torch 2.9.1 -> install the matching torchvision 0.26.0+cu130.  Then import checks (the
+# compiled kernel's module is ``local_corr``; RoMaV2 falls back to a native implementation without it) and one real
+# match on the GPU through tools/external_match.py, with its peak GPU memory (the host runs S1 next to it).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+W="${EGOMATCH_WORKSPACE}"
+V="${W}/venvs/romav2"
+R="${W}/repos/RoMaV2"
+export PIP_INDEX="${PIP_INDEX:-https://repo.huaweicloud.com/repository/pypi/simple}"
+export PIP_CACHE_DIR="${W}/.pip_cache"
+"${V}/bin/pip" install --no-deps "torchvision==0.26.0+cu130" --index-url https://download.pytorch.org/whl/cu130 2>&1 | tail -n 2
+export EGOMATCH_DINOV3_DIR="${W}/repos/dinov3" PYTHONPATH="${R}/src:${PYTHONPATH:-}"
+cd "${W}"
+"${V}/bin/python" -u - <<'PY'
+import importlib
+for m in ["torch", "torchvision", "einops", "local_corr", "romav2", "romav2.features", "romav2.romav2"]:
+    try:
+        mod = importlib.import_module(m)
+        print("OK     ", m, getattr(mod, "__version__", ""))
+    except Exception as e:
+        print("MISSING", m, type(e).__name__, str(e)[:300])
+PY
+"${V}/bin/python" -u - <<'PY'
+import sys
+import time
+import cv2
+import numpy as np
+import torch
+sys.path.insert(0, "/data/coding/egomatch/tools")
+import external_match as E
+base = "/data/egomatch_work/datasets/scannet_1500/images/scannet_test_1500/scene0707_00/color/"
+img0 = cv2.cvtColor(cv2.imread(base + "15.jpg"), cv2.COLOR_BGR2RGB)
+img1 = cv2.cvtColor(cv2.imread(base + "585.jpg"), cv2.COLOR_BGR2RGB)
+weights = "/data/egomatch_work/weights/hub/checkpoints/romav2.0.1.pt"
+for setting in ("fast", "scannet1500"):
+    try:
+        eng = E.RoMaV2(weights, setting=setting)
+        torch.cuda.reset_peak_memory_stats()
+        t = time.time()
+        k0, k1, ms = eng.match(img0, img1, paths=("a.jpg", "b.jpg"))
+        k0, k1, ms = eng.match(img0, img1, paths=("a.jpg", "b.jpg"))
+        print(f"setting {setting}: {len(k0)} matches, {ms:.0f} ms (model) / {time.time() - t:.1f} s for two, "
+              f"peak GPU {torch.cuda.max_memory_allocated() / 2 ** 30:.2f} GiB allocated, {torch.cuda.memory_reserved() / 2 ** 30:.2f} GiB reserved; "
+              f"k0[:3] {np.round(k0[:3], 1).tolist()} k1[:3] {np.round(k1[:3], 1).tolist()}", flush=True)
+        del eng
+        torch.cuda.empty_cache()
+    except Exception as error:
+        print(f"setting {setting}: FAILED {type(error).__name__}: {str(error)[:300]}", flush=True)
+PY
+nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader

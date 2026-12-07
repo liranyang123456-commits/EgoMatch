@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# 012_s1_main: S1 -- the main EpiHDec model (fourth launch: 011 was parked on 2026-12-04 after the OOM restarts, and the
+# third launch was replaced on 2026-12-04 20:42 because it trained on every EgoDeform scene).  64 pairs x 2 accumulation
+# = 128 pairs per update, 100,000 passes = 6.4M pairs, 512x640, ViT-B, last two ViT blocks fine-tuned, bf16, ~62 GiB.
+# The 20 held-out EgoDeform scenes (egomatch/data/__init__.py::EGODEFORM_HOLDOUT, excluded by cloud/common.sh) are the
+# endoscopy benchmark of the paper (tools/run_bench.py --bench egodeform) and are never trained on.
+# Memory of the container: it is limited to 125 GiB of RAM and any out-of-memory event restarts it (that is what
+# killed the two earlier launches): 24 loader workers held 48 batches = 68 GB in shared memory on top of everything
+# else, so the loader now runs 8 workers x 2 prefetched batches (~22 GB) and leaves room for the light lane.
+# Bonn is left out (its ground truth does not pass tools/audit_data.py); the script resumes by itself from the newest
+# checkpoint (every 500 updates = 1,000 passes ~ 22 min; milestones every 20,000 passes).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 RUN_NAME=s1_epihdec_512x640 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=20000 CKPT_EVERY=500
+export BONN_SEQUENCE=/nonexistent
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"

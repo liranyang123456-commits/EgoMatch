@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# 006_env_mast3r: finish the MASt3R environment (005 installed torch 2.3.1+cu121 and the dependencies).
+# The upstream repository (2025-06) has no setup.py any more, so the packages are put on PYTHONPATH at run time.
+# The checkpoints come from NAVER directly: the Hugging Face repository holds safetensors that this code cannot read.
+# 0.5-1 MB/s from here, i.e. roughly an hour for both; the downloads resume and are skipped when complete.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+R="${EGOMATCH_WORKSPACE}/repos/mast3r"
+V="${EGOMATCH_WORKSPACE}/venvs/mast3r"
+W="${EGOMATCH_WEIGHTS}/mast3r"
+mkdir -p "${W}"
+export PIP_INDEX="${PIP_INDEX:-https://repo.huaweicloud.com/repository/pypi/simple}"
+export PIP_CACHE_DIR="${EGOMATCH_WORKSPACE}/.pip_cache"
+"${V}/bin/python" -m pip install scipy 2>&1 | tail -n 2
+
+for f in "ComputerVision/MASt3R/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth" "dune/dunemast3r_cvpr25_vitbase.pth"; do
+    n="$(basename "${f}")"
+    if [[ ! -f "${W}/${n}" ]]; then
+        curl -sS -L -C - --retry 8 --retry-delay 5 -o "${W}/.${n}.part" "https://download.europe.naverlabs.com/${f}" && mv "${W}/.${n}.part" "${W}/${n}"
+        echo "downloaded ${n}: rc=$?"
+    fi
+done
+ls -la "${W}"
+
+export PYTHONPATH="${R}:${R}/dust3r:${PYTHONPATH:-}"
+cd "${EGOMATCH_WORKSPACE}"
+"${V}/bin/python" -u - <<'PY'
+import importlib
+for m in ["torch", "scipy", "roma", "romp", "e3nn", "mast3r.model", "mast3r.inference", "dust3r.model", "dust3r.inference", "dust3r.cloud_opt"]:
+    try:
+        mod = importlib.import_module(m)
+        print("OK     ", m, getattr(mod, "__file__", ""))
+    except Exception as e:
+        print("MISSING", m, type(e).__name__, e)
+PY

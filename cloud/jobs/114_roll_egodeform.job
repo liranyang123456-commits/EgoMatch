@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# 114_roll_egodeform: camera-roll stress on the endoscopy simulation (150 pairs = 3 per scene and version, 256x320),
+# image 1 rolled in place by 0..180 degrees about the principal point; arms raw, exact de-roll (oracle), de-roll with a
+# 5 / 15 degree error.  Same protocol as 110-113; ground truth = chained observed flow (the targets rotate with image 1).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+python tools/run_bench.py --bench egodeform --root "${EGOMATCH_DATA}/egodeform_stride16" --per-scene 3 \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma --roma-variant indoor \
+    --arms raw deroll_sift deroll_oracle deroll_n5 deroll_n15 --roll 0 30 60 90 135 180 \
+    --out "${EGOMATCH_RESULTS}/bench/roll_egodeform"

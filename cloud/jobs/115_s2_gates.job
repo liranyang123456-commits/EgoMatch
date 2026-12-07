@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# 115_s2_gates: G1/G2 gates of every S1 checkpoint that has none yet (held-out TUM freiburg2_desk, plain and under
+# random camera roll), so the gate metrics form a curve over the training run.  Re-queuing the job evaluates the
+# checkpoints that appeared since.  Runs in the light lane: batch 8 at 512x640 in eval mode.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+for ckpt in $(ls -1 "${EGOMATCH_RUNS}/s1_epihdec_512x640"/checkpoint_step*.pt | sort); do
+    if [[ -f "${ckpt}.eval.json" ]]; then
+        echo "=== done already: ${ckpt}"
+        continue
+    fi
+    echo "=== gates of ${ckpt}  ($(date '+%F %T'))"
+    bash cloud/12_eval_and_probe.sh "${EGOMATCH_WORKSPACE}" "${ckpt}" || echo "gate evaluation failed for ${ckpt}"
+done
+echo "=== gate curve"
+python - <<'PY'
+import glob, json
+rows = [json.load(open(f)) for f in sorted(glob.glob("${EGOMATCH_RUNS}" + "/s1_epihdec_512x640/checkpoint_step*.eval.json"))]
+for r in rows:
+    print("step %7d | latency %5.1f ms | plain rot %6.2f dir %6.2f roll %6.2f epe %6.2f gate %.2f | rolled rot %6.2f dir %6.2f roll %6.2f epe %6.2f" % (
+        r["step"], r["latency_ms"], r["plain"]["rot_err_deg"], r["plain"]["dir_err_deg"], r["plain"]["roll_err_deg"], r["plain"]["epe_ego"], r["plain"]["gate"],
+        r["rolled"]["rot_err_deg"], r["rolled"]["dir_err_deg"], r["rolled"]["roll_err_deg"], r["rolled"]["epe_ego"]))
+json.dump(rows, open("${EGOMATCH_RUNS}" + "/s2_gate_curve.json", "w"), indent=1)
+PY

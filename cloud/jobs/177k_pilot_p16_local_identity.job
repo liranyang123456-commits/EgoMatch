@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# 177k_pilot_p16_local_identity: the pilot p15 (local read-out, coarse loss only on cells that move >= 4 cells, camera view
+# augmentation, per-pair losses, row maximum as the read-off, sweep detached, matching and geometry losses only on pairs
+# without a large roll, ROLL_PROB=0.2), with the motion measured against the pixel that shows the SAME point of the
+# original image after the view augmentation (``flow_id0`` -> ``identity_cells``) instead of the query's own cell in the
+# canvas.  Why (2026-12-06 00:10): the augmentation shifts the two views independently, so cells that really stay put lay
+# 4 cells and more from the query and were supervised again -- p15 gained quickly (MegaDepth 0.287 -> 0.506, ScanNet
+# 0.154 -> 0.294 at pass 100) and then lost slowly (0.493 / 0.247 at pass 400) while its coarse loss kept falling.
+# Budget: 1000 passes = 500 updates (about 25 min alone), validation of 8 x 64 held-out pairs every 50 passes.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=250 CKPT_EVERY=100
+export STEPS=1000 SCHED_STEPS=100000 WARMUP=100 TEACHER=150 VAL_EVERY=50
+export BONN_SEQUENCE=/nonexistent
+export READOUT=local MIN_SCALE=0.75 FLOW_MODE=argmax COARSE_MIN_MOTION=4 SWEEP_DETACH=all STRAIGHT_ROLL_MAX=15 ROLL_PROB=0.2
+export RUN_NAME=pilot_p16_local_identity
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME}"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log" | awk '{printf "%s %s | coarse16 %s | rot %s dir %s roll %s epe %s | ray %s gate %s\n", $2, $3, $23, $4, $7, $10, $13, $17, $15}'

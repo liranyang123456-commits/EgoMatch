@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# 172_pilot_p2_detach_argmax: pilot run, recipe P2 = P1 plus one switch of the matcher itself:
+#   --flow-mode argmax: the flow the solvers and the sweep head are fed is the row maximum of the similarity refined by its
+#                       3x3 neighbourhood, not the confidence-weighted mean of all cells (which is the image centre as long
+#                       as the similarity is flat: the solvers of the main run saw a point cloud at the centre early on).
+# The learned temperature (--learn-scale) is left out: in the CPU overfit tests of 2026-12-05 it moved from 10.00 to 10.06
+# in 40 steps at lr 2e-4 (a scalar under Adam moves at most the learning rate per step), i.e. it is inert within a pilot.
+# See 170_pilot_p0_base.job for the diagnosis and the common budget.
+# Memory: ~57 GiB like the main run -> it fits only once S1 is stopped; then it goes to the training lane
+# (queue lane gpu, normal priority):  bash cloud/queue.sh /data/egomatch_work add gpu 172_pilot_p2_detach_argmax 'bash cloud/jobs/172_pilot_p2_detach_argmax.job'
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=500 CKPT_EVERY=250
+export STEPS=1500 SCHED_STEPS=100000 WARMUP=100 TEACHER=150 VAL_EVERY=125
+export BONN_SEQUENCE=/nonexistent
+export SWEEP_DETACH=all FLOW_MODE=argmax
+export RUN_NAME=pilot_p2_detach_argmax
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME}"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log"

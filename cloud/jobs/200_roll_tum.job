@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# 200_roll_tum: the roll study of TUM for the nine internal matchers, on the four sequences no training run has seen
+# (freiburg2_desk and the three freiburg3_walking sequences; freiburg1_desk, the fifth sequence of the TUM benchmark, is
+# stage 1's training sequence): 120 pairs (every 10th of each stride) x rolls 0 / 30 / 60 / 90 / 135 / 180, arms raw,
+# deroll_sift and deroll_oracle as jobs 110-114.  This completes the roll figure on the sixth benchmark.
+# Code = the S3 copy (the tools are those of the main tree; the model stays S2's).  Light lane: about 40 min.
+set -uo pipefail
+S3=/data/coding/egomatch_s3
+cd "${S3}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos" OMP_NUM_THREADS=2
+python tools/run_bench.py --bench tum --root "${EGOMATCH_DATA}/tum_rgbd" --sequences freiburg2_desk freiburg3_walking --per-stride 10 \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma --roma-variant indoor \
+    --arms raw deroll_sift deroll_oracle --roll 0 30 60 90 135 180 \
+    --out "${EGOMATCH_RESULTS}/bench/roll_tum"
+echo "=== done  $(date '+%F %T')"

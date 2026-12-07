@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# 168_bias_known_probe (light lane, about 5 minutes, 2026-12-05 20:30): the attention-bias arms assert a target only
+# where the prior is known since 2026-12-05 (EgoPrior.known; the oracle arms pass the validity of the ground-truth flow).
+# Before, bias_gt asserted its 2-px target also over the holes of the ground-truth depth, where the flow is a fill from
+# the neighbourhood: on MegaDepth-1500 (job 140) EfficientLoFTR fell from 67.6 to 58.3 pose AUC@5 with 2.5 times as many
+# matches (about 9,100 against 3,700), SuperPoint+LightGlue from 59.2 to 60.2; the exact warp, which drops the holes,
+# gave 73.5.  This probe measures raw / exact bias / bias with an 8-px tolerance / exact warp before and after the fix on
+# every 24th pair (63) of MegaDepth-1500 and of ScanNet-1500 at roll 0 -- "before" from the records of job 140 where they
+# exist (MegaDepth, ScanNet: 250 pairs every 6th), "after" here.
+#   results/bench/_probe_bias_known_<bench>;  read with  probes/records_summary.py <records.jsonl>
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos" EGOMATCH_TRACEBACK=1
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}" EGOMATCH_CPU_THREADS="${EGOMATCH_CPU_THREADS:-4}"
+for bench in megadepth1500 scannet1500; do
+    case "${bench}" in
+        megadepth1500) root="${EGOMATCH_DATA}/megadepth_1500"; variant=outdoor ;;
+        scannet1500) root="${EGOMATCH_DATA}/scannet_1500"; variant=indoor ;;
+        *) echo "unknown bench ${bench}" >&2; continue ;;
+    esac
+    echo "=== ${bench}  $(date '+%F %T')"
+    python tools/run_bench.py --bench "${bench}" --root "${root}" --roma-variant "${variant}" --step 24 \
+        --methods eloftr sp_lg --arms raw bias_gt bias_n8 warp_gt --roll 0 \
+        --out "${EGOMATCH_RESULTS}/bench/_probe_bias_known_${bench}" || echo "${bench} failed"
+done
+echo "=== summary  $(date '+%F %T')"
+for bench in megadepth1500 scannet1500; do
+    echo "--- after (this run)"
+    python probes/records_summary.py "${EGOMATCH_RESULTS}/bench/_probe_bias_known_${bench}/records.jsonl" 2>/dev/null | grep -E "^  all"
+    echo "--- before (job 140, 250 pairs every 6th; roll 60 of MegaDepth is partial)"
+    python probes/records_summary.py "${EGOMATCH_RESULTS}/bench/s1_final_${bench}/records.jsonl" 2>/dev/null \
+        | grep -E "^  all \| 0.0 \| (eloftr|sp_lg) "
+done
+echo "=== done  fail=0  $(date '+%F %T')"

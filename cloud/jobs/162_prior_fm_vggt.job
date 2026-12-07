@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# 162_prior_fm_vggt: VGGT (CVPR 2025) as the decoupler instead of EpiHDec -- image warp and attention bias with its
+# pose and depth (stored by job 161) for the two matchers that have a zero-retraining adapter (SuperPoint+LightGlue,
+# EfficientLoFTR) on the pairs of the main table of ScanNet-1500, MegaDepth-1500 and TUM, roll 0; results
+# bench/fm_vggt_<bench>, the records of method "vggt_prior" hold VGGT's own accuracy (rotation, translation direction,
+# roll, ego-flow error).  It is the comparison a reviewer will ask for: what does a 1B-parameter geometry foundation
+# model give as a prior, next to the 22M-parameter matching-native decoupler.  About 800 pairs at 3 arm passes:
+# about 2.5 h after job 161; waits for its status.  The full study of three models (job 160, 27 h) is deferred.
+set -uo pipefail
+GEOMETRY_JOB="161_fm_geometry_vggt" MODELS="vggt" BENCHES="scannet1500 megadepth1500 tum" MATCHERS="sp_lg eloftr" \
+    bash "${EGOMATCH_DIR}/cloud/jobs/160_prior_fm.job"

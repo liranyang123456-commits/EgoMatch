@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# 102b_bench_scannet_oom: six RoMa pairs of ScanNet-1500 carry an out-of-memory error of job 102 (the GPU was full at the
+# time: the method is not at fault).  Drop those six error records and run job 102 again: the pairs that have records are
+# skipped, the six are matched with the memory that is free now, and the summary is rewritten from the complete records.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+R="${EGOMATCH_RESULTS}/bench/scannet1500_raw/records.jsonl"
+cp "${R}" "${R}.before_oom_fix"
+grep -v '"error": "OutOfMemoryError' "${R}.before_oom_fix" > "${R}"
+echo "=== dropped $(grep -c '"error": "OutOfMemoryError' "${R}.before_oom_fix") out-of-memory records, $(wc -l < "${R}") left  $(date '+%F %T')"
+bash "${EGOMATCH_DIR}/cloud/jobs/102_bench_scannet1500.job"
+grep -c '"error"' "${R}" | sed 's/^/error records after the rerun: /'
+true

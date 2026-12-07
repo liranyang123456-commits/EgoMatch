@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# 116a_roll_probe_md300: the roll probe of S1's checkpoint 20000 (job 076, 60 pairs per benchmark) on the pairs of the roll
+# studies, so that the de-roll by the model's own roll estimate can be put next to the SIFT bootstrap and the oracle on the
+# same pairs: MegaDepth-1500 every 5th pair (300, as job 110), ScanNet-1500 every 10th (150, as job 111), endoscopy
+# simulation (as cloud/13_bench_decoupler.sh takes it: 1 pair per scene and version), rolls 0 / 60 / 90 / 135, SP+LightGlue,
+# EfficientLoFTR, ALIKED+LightGlue, DISK+LightGlue; arms raw / SIFT bootstrap / oracle / deroll_model.  Light lane (no RoMa),
+# about 1.5 h.  Results: results/decoupler/s1_roll_20000_{md300,sc150,egodeform}/<bench>/.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+CKPT="${EGOMATCH_RUNS}/s1_epihdec_512x640/checkpoint_step0020000.pt"
+ARMS="raw deroll_sift deroll_oracle deroll_model" METHODS="sp_lg eloftr aliked_lg disk_lg" ROLL="0 60 90 135" WORKERS=4
+BENCHES="megadepth1500" STEP=5 ARMS="${ARMS}" METHODS="${METHODS}" ROLL="${ROLL}" WORKERS="${WORKERS}" \
+    bash cloud/13_bench_decoupler.sh "${EGOMATCH_WORKSPACE}" "${CKPT}" s1_roll_20000_md300 || echo "megadepth part incomplete"
+BENCHES="scannet1500" STEP=10 ARMS="${ARMS}" METHODS="${METHODS}" ROLL="${ROLL}" WORKERS="${WORKERS}" \
+    bash cloud/13_bench_decoupler.sh "${EGOMATCH_WORKSPACE}" "${CKPT}" s1_roll_20000_sc150 || echo "scannet part incomplete"
+BENCHES="egodeform" STEP=1 ARMS="${ARMS}" METHODS="${METHODS}" ROLL="${ROLL}" WORKERS="${WORKERS}" \
+    bash cloud/13_bench_decoupler.sh "${EGOMATCH_WORKSPACE}" "${CKPT}" s1_roll_20000_egodeform || echo "egodeform part incomplete"
+echo "=== done  $(date '+%F %T')"

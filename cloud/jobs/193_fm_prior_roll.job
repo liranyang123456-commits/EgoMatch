@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# 193_fm_prior_roll: de-roll, image warp and attention bias with the geometry of a foundation model (VGGT -- job 192 stores
+# it under results/export/roll_*/geometry/vggt) against EpiHDec's, under camera roll: three matchers (SuperPoint+LightGlue,
+# EfficientLoFTR, RoMa) on the rolled pairs of jobs 110-114 at 0 / 30 / 60 / 90 / 135 / 180 degrees, arms deroll_model,
+# warp_model and bias_model of tools/run_bench.py --prior (egomatch.bench.prior_file: the roll of the model's relative
+# rotation; the rigid ego-flow from its depth and pose; the records also hold the model's own rotation, roll, direction and
+# flow error).  The *_model arms are the same code as with EpiHDec: the priors differ only in their source.  About 0.3 s per
+# arm and pair: about 4 h next to a training run.  Resumable.  Output: results/bench/fm_vggt_<roll run>; report_fm_roll.
+# (MASt3R as the decoupler was dropped on 2026-12-06 with its geometry: VGGT is the stronger camera head.)
+# Code = the S3 copy /data/coding/egomatch_s3: its egomatch/bench/prior_file.py carries the fix of 2026-12-06 (the roll
+# error of the prior mixed a CPU tensor into the device tensors, so every *_model arm failed and fell back to raw when the
+# runner ran on cuda); the main tree stays S2's.  A two-pair smoke test opens the job; it stops when a record fails.
+set -uo pipefail
+S3=/data/coding/egomatch_s3
+cd "${S3}"
+export PYTHONPATH="${S3}${PYTHONPATH:+:${PYTHONPATH}}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+ARMS="${ARMS:-deroll_model warp_model bias_model}"
+MATCHERS="${MATCHERS:-sp_lg eloftr roma}"
+DUMP_MD="${EGOMATCH_RESULTS}/export/roll_md1500"
+SMOKE="${EGOMATCH_RESULTS}/bench/_smoke_fm_vggt"
+rm -rf "${SMOKE}"
+python -c "import egomatch; print('egomatch from', egomatch.__file__)"
+python tools/run_bench.py --bench megadepth1500 --root "${EGOMATCH_DATA}/megadepth_1500" --roma-variant outdoor --step 5 --max-pairs 2 \
+    --methods sp_lg --arms raw deroll_model --roll 60 --prior "${DUMP_MD}:vggt" --out "${SMOKE}" || { echo "the smoke test of the prior under roll failed: stopped"; exit 1; }
+python - "${SMOKE}/records.jsonl" <<'PY' || { echo "a record of the smoke test failed (see dec_failed): stopped"; cat "${SMOKE}/records.jsonl" | cut -c1-300; exit 1; }
+import json, sys
+records = [json.loads(line) for line in open(sys.argv[1])]
+bad = [r for r in records if "error" in r or "dec_failed" in r]
+for r in records:
+    if r["method"] == "vggt_prior":
+        print(f"smoke test: VGGT roll error {r['dec_roll_err']:.1f} deg at roll {r['roll']:g}")
+sys.exit(1 if bad or len(records) < 3 else 0)
+PY
+
+one() {        # $1 model, $2 roll run, $3 bench, $4 root, $5 RoMa variant, rest: the pair selection of the export
+    local model="$1" run="$2" bench="$3" root="$4" variant="$5"; shift 5
+    local dump="${EGOMATCH_RESULTS}/export/${run}"
+    local n; n="$(find "${dump}/geometry/${model}" -name "*.npz" 2>/dev/null | wc -l)"
+    (( n > 0 )) || { echo "${model}: no geometry under ${dump} -- skipped"; return 0; }
+    echo "=== ${model} as the decoupler: ${run} (${n} geometry files)  $(date '+%F %T')"
+    python tools/run_bench.py --bench "${bench}" --root "${root}" --roma-variant "${variant}" "$@" \
+        --methods ${MATCHERS} --arms ${ARMS} --roll 0 30 60 90 135 180 --prior "${dump}:${model}" \
+        --out "${EGOMATCH_RESULTS}/bench/fm_${model}_${run}" || echo "${model} / ${run} failed"
+    df -h /data | tail -n 1 | awk '{print "    free on /data:", $4}'
+}
+
+one vggt roll_md1500 megadepth1500 "${EGOMATCH_DATA}/megadepth_1500" outdoor --step 5
+one vggt roll_scannet1500 scannet1500 "${EGOMATCH_DATA}/scannet_1500" indoor --step 10
+one vggt roll_egodeform egodeform "${EGOMATCH_DATA}/egodeform_stride16" indoor --per-scene 3
+one vggt roll_7scenes 7scenes "${EGOMATCH_DATA}/7scenes" indoor --per-scene 10
+echo "=== report  $(date '+%F %T')"
+python tools/bench_report.py --results "${EGOMATCH_RESULTS}/bench" --only fm_ --out "${EGOMATCH_RESULTS}/report_fm_roll" || true
+echo "=== done  $(date '+%F %T')"

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# 010_seven_scenes: 7-Scenes (Microsoft Research, Kinect RGB-D of seven rooms with KinectFusion pose and depth; free
+# for research, no registration), 21 GB, as a held-out indoor benchmark domain -- the paper's generalization claim needs
+# a domain that no training source covers.  Resumable downloads (stage "seven_scenes" of cloud/01_download_data.sh).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+STAGES="seven_scenes" bash cloud/01_download_data.sh "${EGOMATCH_DATA}"
+df -h "${EGOMATCH_DATA}" | tail -n 1

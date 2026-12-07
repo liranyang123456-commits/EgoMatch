@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# 013a_ext_omniglue_7scenes: OmniGlue on 7-Scenes (CPU-only environment of job 011b, template 013), in the aux lane
+# after the download (jobs 010 / 011) -> results/bench/7scenes_ext.  Runs before 013b, which waits for the exports of S1's end.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+BENCHES=7scenes bash "${EGOMATCH_DIR}/cloud/jobs/013_ext_omniglue.job"

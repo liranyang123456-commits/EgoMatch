@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# 102_bench_scannet1500: baseline reproduction, ScanNet-1500 (1500 pairs, 480x640), every matcher unconditioned.
+# EfficientLoFTR runs with its outdoor checkpoint (only that one is reachable from this host).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+python tools/run_bench.py --bench scannet1500 --root "${EGOMATCH_DATA}/scannet_1500" \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma --arms raw --estimators poselib cv2 --roma-variant indoor \
+    --out "${EGOMATCH_RESULTS}/bench/scannet1500_raw"

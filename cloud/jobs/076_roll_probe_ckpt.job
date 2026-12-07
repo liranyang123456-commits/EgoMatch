@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# 076_roll_probe_ckpt: does S1's milestone checkpoint (pass 20,000) already solve the ROLL problem?  The validation's roll
+# error (median 1.8 deg) is measured on pairs without a synthetic roll, so it cannot tell.  Model-arm benchmark of
+# cloud/13_bench_decoupler.sh on every 25th pair of MegaDepth-1500 and ScanNet-1500 (60 pairs each) at rolls 0 / 60 / 90 / 135:
+# SuperPoint+LightGlue, EfficientLoFTR and ALIKED+LightGlue alone, de-rolled by the SIFT bootstrap, by the true roll (an
+# oracle) and by the checkpoint's own roll estimate (deroll_model).  Light lane (no RoMa), about 40 minutes.
+# Results: results/decoupler/s1_roll_20000/<bench>/ ;  python tools/decoupler_table.py results/decoupler --runs s1_roll_20000
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+CKPT="${EGOMATCH_RUNS}/s1_epihdec_512x640/checkpoint_step0020000.pt"
+BENCHES="megadepth1500 scannet1500" STEP=25 METHODS="sp_lg eloftr aliked_lg" ARMS="raw deroll_sift deroll_oracle deroll_model" \
+    ROLL="0 60 90 135" WORKERS=4 bash cloud/13_bench_decoupler.sh "${EGOMATCH_WORKSPACE}" "${CKPT}" s1_roll_20000

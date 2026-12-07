@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# 177d_pilot_p9_pair_view_self: the pilot of the per-pair loss reduction (LOSS_REDUCTION=pair: every pair counts once in the
+# per-cell losses, whatever its number of valid cells) with the camera view augmentation (MIN_SCALE=0.75) and the read-out
+# "self".  Why (probes offset_stats / sim_diag on the pilots p0-p7, 2026-12-05 20:50-21:40): the per-cell losses were means
+# over all valid cells of a batch; the simulation pairs have a static camera (the true target on the query's own cell for
+# 100 % of the cells) and nearly the whole canvas valid, MegaDepth and TUM pairs few valid cells -- so about four fifths of
+# the coarse loss came from the simulation pairs and the coarse matcher learned them alone: their coarse loss 11.8 -> 7.0,
+# while MegaDepth and TUM got worse than at the init (12.5 -> 17.0 and 12.9 -> 19.0; coarse accuracy 16.6 % -> 2.1 % and
+# 9.5 % -> 0.1 % on pairs with the augmentation).  The view augmentation alone (p7) did not change that.
+# Budget: 1000 passes = 500 updates (about 25 min alone), validation of 8 x 64 held-out pairs every 50 updates.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=250 CKPT_EVERY=100
+export STEPS=1000 SCHED_STEPS=100000 WARMUP=100 TEACHER=150 VAL_EVERY=50
+export BONN_SEQUENCE=/nonexistent
+export READOUT=self MIN_SCALE=0.75
+export RUN_NAME=pilot_p9_pair_view_self
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME}"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log" | awk '{printf "%s %s | coarse16 %s | rot %s dir %s roll %s epe %s | ray %s gate %s\n", $2, $3, $23, $4, $7, $10, $13, $17, $15}'

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# 152_prior_scannet: oracle prior study on ScanNet-1500 (every 5th pair = 300); protocol of 120_prior_tum.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+python tools/run_bench.py --bench scannet1500 --root "${EGOMATCH_DATA}/scannet_1500" --step 5 --roma-variant indoor \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma \
+    --arms raw warp_sift warp_gt warp_n3 warp_n8 warp_rot bias_gt bias_n3 bias_n8 bias_rot \
+    --out "${EGOMATCH_RESULTS}/bench/prior_scannet1500"

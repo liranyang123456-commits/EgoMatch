@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# 104z_report_raw: tables, figures and sign tests of the baseline runs that are finished (tools/bench_report.py over every
+# run whose name ends in _raw: ScanNet-1500, MegaDepth-1500, HPatches, TUM) -> results/report_raw/{tables,figures,report.json}.
+# Re-queue it whenever a baseline finished; the report is rebuilt from the records each time.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+python tools/bench_report.py --results "${EGOMATCH_RESULTS}/bench" --only _raw --out "${EGOMATCH_RESULTS}/report_raw" 2>&1 | tail -n 60
+echo "=== files"
+ls "${EGOMATCH_RESULTS}/report_raw/tables" 2>&1 | head -n 40; ls "${EGOMATCH_RESULTS}/report_raw/figures" 2>/dev/null | head -n 40; true

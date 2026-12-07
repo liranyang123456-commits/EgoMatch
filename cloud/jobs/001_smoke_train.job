@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# 001_smoke: end-to-end training smoke test on the real cloud data mixture (MegaDepth + TUM + EgoDeform [+ Bonn]),
+# small batch, with validation, checkpoint and exit status -- before the long run is committed to the GPU.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+egomatch_sources "${EGOMATCH_DATA}"
+egomatch_eval_specs "${EGOMATCH_DATA}" check
+VAL=()
+[[ ${#EGOMATCH_EVAL[@]} -gt 0 ]] && VAL=(--val-data "${EGOMATCH_EVAL[@]}")
+python train/train_decoupler.py --data "${EGOMATCH_SPECS[@]}" --source-weights "${EGOMATCH_WEIGHTS[@]}" \
+    --height 512 --width 640 --arch dinov2_b --weights-dir "${EGOMATCH_WEIGHTS_DIR}" --unfreeze-dino-blocks 2 \
+    --amp bf16 --batch 16 --accum 1 --lr 2e-4 --dino-lr-scale 0.1 --weight-decay 0.01 \
+    --steps 300 --warmup 100 --teacher-steps 150 --roll-prob 0.5 --workers 8 \
+    --log-every 20 --val-every 150 --val-batches 8 --ckpt-every 300 \
+    "${VAL[@]}" --out "${EGOMATCH_RUNS}/smoke_cloud"

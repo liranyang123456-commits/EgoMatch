@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+results/
+*.pt
+*.pth
+*.onnx
+.DS_Store

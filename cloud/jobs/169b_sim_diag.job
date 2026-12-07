@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# 169b_sim_diag: the two softmax directions of the coarse similarity measured apart (probes/sim_diag.py) at init and on
+# checkpoints -- the coarse matching loss of the main run fell from 13.6 to 5.8 while the coarse matcher got worse than at
+# its init (row-argmax within 16 px: 21 % at init, 0.9 % after 40,000 passes; probes/raw_match_probe.py), so the loss
+# must have been lowered through a confidence that is not the matcher's read-off.  Light lane, capped at 4 GB, a minute.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_CUDA_CAP_GB=4 OMP_NUM_THREADS=4 EGOMATCH_CPU_THREADS=4
+egomatch_eval_specs "${EGOMATCH_WORKSPACE}/datasets" check
+python probes/sim_diag.py --data "${EGOMATCH_EVAL[@]}" --weights-dir "${EGOMATCH_WEIGHTS_DIR:-${EGOMATCH_WORKSPACE}/weights/dinov2_vitb14}" --pairs 24 --ckpt \
+    "${EGOMATCH_RUNS}/pilot_p0_base/checkpoint_step0001500.pt" \
+    "${EGOMATCH_RUNS}/_stopped_2026-12-05_s1_v1/checkpoint_step0040000.pt" 2>&1 | grep -v -E "Warning|warn" | tail -n 12

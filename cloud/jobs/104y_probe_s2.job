@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# 104y_probe_s2: health check of the newest checkpoint of the corrected main run (S1_RUN of cloud/recipe.sh) on held-out
+# pairs (probes/s1_val_probe.py: geometry errors, reachability and hit rate of the ray hypotheses with the model's own and
+# with the ground-truth geometry).  Light lane, capped at 3 GB, a few minutes.  Re-queue it (delete the .status) to look
+# at a later checkpoint; the first checkpoint exists after 1,000 passes (about 20 minutes of training).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+source cloud/recipe.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+[[ "${S1_RUN}" != "s1_epihdec_512x640" ]] || { echo "cloud/recipe.sh names the stopped first run"; exit 1; }
+ls -1t "${EGOMATCH_RUNS}/${S1_RUN}"/checkpoint_step*.pt 2>/dev/null | head -n 1
+python "${EGOMATCH_WORKSPACE}/probes/s1_val_probe.py" "${EGOMATCH_RUNS}/${S1_RUN}" 0 16 2>&1 | grep -v "Warning\|warn" | tail -n 45

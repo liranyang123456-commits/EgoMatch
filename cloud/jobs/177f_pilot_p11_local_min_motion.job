@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# 177f_pilot_p11_local_min_motion: the coarse loss supervises only cells whose true target lies at least 4 cells from the
+# query (COARSE_MIN_MOTION=4), on the local read-out with the camera view augmentation, per-pair losses and the row maximum
+# as the read-off (otherwise the pilot p10).  Why (probes/sim_diag.py on p7-p10, 2026-12-05 22:11): the local head has no
+# attention and no position, and still answered within two cells of the query on 96-99 % of the MegaDepth and TUM cells after
+# 800 passes (hit16 0.35 % and 0.04 %, against 20.0 % and 9.0 % at init; row entropy 6.6 -> 3.5 nats) while it solved the
+# static simulation pairs by the same answer (hit16 50 % with the augmentation, 100 % without).  The position is read off the
+# DINOv2 tokens, and the data rewards it: the true target lies within two cells of the query for 33-49 % of the MegaDepth
+# cells, 19-35 % of the TUM cells and every cell of the static pairs.  A bump around the query can never be right for a cell
+# that moves four cells or more, so the loss can only fall through content.
+# Budget: 1000 passes = 500 updates (about 25 min alone), validation of 8 x 64 held-out pairs every 50 updates.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=250 CKPT_EVERY=100
+export STEPS=1000 SCHED_STEPS=100000 WARMUP=100 TEACHER=150 VAL_EVERY=50
+export BONN_SEQUENCE=/nonexistent
+export READOUT=local MIN_SCALE=0.75 FLOW_MODE=argmax COARSE_MIN_MOTION=4
+export RUN_NAME=pilot_p11_local_min_motion
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME}"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log" | awk '{printf "%s %s | coarse16 %s | rot %s dir %s roll %s epe %s | ray %s gate %s\n", $2, $3, $23, $4, $7, $10, $13, $17, $15}'

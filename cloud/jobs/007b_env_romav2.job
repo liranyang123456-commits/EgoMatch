@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# 007b_env_romav2: RoMa v2 ("RoMa v2: Harder Better Faster Denser Feature Matching", arXiv 2511.15706) in its own virtual
+# environment (venvs/romav2): the package needs torchvision >= 0.23, so torch 2.9.1 + torchvision 0.24.1 (cu126) next
+# to the torch 2.2 of the main environment.  The package is put on PYTHONPATH (src layout, nothing to compile), the
+# DINOv3 backbone code is fetched at the commit RoMaV2 pins (GitHub is only reachable through the mirror here) and the
+# released weights v2.0.1 go to the torch-hub cache, where tools/external_match.py picks them up.  CPU only, ~4 GB.
+# (007 failed: it made the venv without the project helper, and took 3548 bytes for the weights.)
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+W="${EGOMATCH_WORKSPACE}"
+R="${W}/repos/RoMaV2"
+V="${W}/venvs/romav2"
+export EGOMATCH_PIP_WHEELS="${W}/.pip_wheels"
+export PIP_INDEX="${PIP_INDEX:-https://repo.huaweicloud.com/repository/pypi/simple}"
+export PIP_CACHE_DIR="${W}/.pip_cache"
+[[ -d "${V}" && ! -x "${V}/bin/python" ]] && rm -rf "${V}"
+egomatch_make_venv "${V}" python3
+P="${V}/bin/pip"
+"${P}" install --upgrade pip 2>&1 | tail -n 1
+"${P}" install "torch==2.9.1+cu126" "torchvision==0.24.1+cu126" --index-url https://download.pytorch.org/whl/cu126 2>&1 | tail -n 2
+"${P}" install einops pillow rich tqdm fused-local-corr opencv-python-headless numpy 2>&1 | tail -n 2
+
+D="${W}/repos/dinov3"
+if [[ ! -f "${D}/hubconf.py" ]]; then
+    rm -rf "${D}"
+    git init -q "${D}"
+    git -C "${D}" remote add origin "${GITHUB_PREFIX:-https://ghfast.top/}https://github.com/facebookresearch/dinov3"
+    git -C "${D}" fetch --depth 1 origin adc254450203739c8149213a7a69d8d905b4fcfa && git -C "${D}" checkout -q FETCH_HEAD
+fi
+git -C "${D}" log -1 --format="dinov3 at %h %cd" 2>&1 | tail -n 1
+
+fetch() {      # url, destination: resumable download with a size check -- the mirror sometimes closes the connection
+    local url="$1" dst="$2" want have now n=0   # early and still reports success, so the size must match content-length
+    want="$(curl -sI -L -m 60 "${url}" | grep -i "^content-length" | tail -n 1 | tr -dc '0-9')"
+    while true; do
+        have=$(( $(stat -c %s "${dst}.part" 2>/dev/null || echo 0) ))
+        if [[ -n "${want}" && "${have}" -eq "${want}" ]]; then mv "${dst}.part" "${dst}"; break; fi
+        curl -sS -L -C - --speed-limit 20000 --speed-time 60 -o "${dst}.part" "${url}"
+        now=$(( $(stat -c %s "${dst}.part" 2>/dev/null || echo 0) ))
+        if [[ "${now}" -le "${have}" ]]; then rm -f "${dst}.part"; fi           # nothing gained: start over
+        n=$(( n + 1 ))
+        echo "  ${dst##*/}: attempt ${n}, $(( now / 1048576 )) of $(( ${want:-0} / 1048576 )) MB  $(date '+%T')"
+        (( n >= 300 )) && return 1
+        sleep 3
+    done
+}
+mkdir -p "${EGOMATCH_WEIGHTS}/hub/checkpoints"
+f="${EGOMATCH_WEIGHTS}/hub/checkpoints/romav2.0.1.pt"
+[[ -f "${f}" ]] && { echo "removing the truncated $(( $(stat -c %s "${f}") / 1024 )) KB of ${f##*/}"; rm -f "${f}"; }
+fetch "https://ghfast.top/https://github.com/Parskatt/RoMaV2/releases/download/v2.0.1/romav2.0.1.pt" "${f}"
+ls -la "${f}" | cut -c30-120
+
+export EGOMATCH_DINOV3_DIR="${D}" PYTHONPATH="${R}/src:${PYTHONPATH:-}"
+cd "${W}"
+"${V}/bin/python" -u - <<'PY'
+import importlib
+for m in ["torch", "torchvision", "einops", "fused_local_corr", "romav2", "romav2.features", "romav2.romav2"]:
+    try:
+        mod = importlib.import_module(m)
+        print("OK     ", m, getattr(mod, "__version__", ""))
+    except Exception as e:
+        print("MISSING", m, type(e).__name__, str(e)[:300])
+PY

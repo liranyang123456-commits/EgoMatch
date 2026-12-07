@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# 174_pilot_p4_detach_context: pilot run, recipe P4 = the sweep head's losses no longer reach the coarse matcher through
+# its context map (--sweep-detach context) but still through the geometry token's parallax range (rho_max, beta): the
+# narrower cut, kept to tell which path flattens the similarity (P1 cuts both).  The CPU overfit tests of 2026-12-05
+# (s1_overfit_cpu3.py) say whether it suffices on two pairs.
+# See 170_pilot_p0_base.job for the diagnosis and the common budget.
+# Memory: ~57 GiB like the main run -> it fits only once S1 is stopped; then it goes to the training lane
+# (queue lane gpu, normal priority):  bash cloud/queue.sh /data/egomatch_work add gpu 174_pilot_p4_detach_context 'bash cloud/jobs/174_pilot_p4_detach_context.job'
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=500 CKPT_EVERY=250
+export STEPS=1500 SCHED_STEPS=100000 WARMUP=100 TEACHER=150 VAL_EVERY=125
+export BONN_SEQUENCE=/nonexistent
+export SWEEP_DETACH=context
+export RUN_NAME=pilot_p4_detach_context
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME}"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log"

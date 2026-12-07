@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# 003_weights_extra: weights that the original LightGlue / DISK implementations and RoMa fetch from GitHub
+# (blocked from this host: relayed), placed into the torch-hub cache layout that the loaders read.
+# The HF "lightglue_*" checkpoints are NOT the published SuperPoint / DISK + LightGlue models (retrained
+# detectors, integer keypoints), so the baselines use the original repositories with the original weights.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export GITHUB_PREFIX="${GITHUB_PREFIX:-https://ghfast.top/}"
+H="${EGOMATCH_WEIGHTS}/hub"                      # torch-hub cache directory (EGOMATCH_WEIGHTS/hub)
+D="${H}/checkpoints"
+mkdir -p "${D}" "${EGOMATCH_WEIGHTS}/dinov2_vitl14"
+egomatch_download "https://github.com/cvg/LightGlue/releases/download/v0.1_arxiv/superpoint_v1.pth" "${D}/superpoint_v1.pth"
+# LightGlue looks its weights up as <name>_v0-1_arxiv.pth in the hub cache
+for n in superpoint disk aliked; do
+    egomatch_download "https://github.com/cvg/LightGlue/releases/download/v0.1_arxiv/${n}_lightglue.pth" "${D}/${n}_lightglue_v0-1_arxiv.pth"
+done
+egomatch_download "https://raw.githubusercontent.com/cvlab-epfl/disk/master/depth-save.pth" "${D}/depth-save.pth"
+egomatch_download "https://raw.githubusercontent.com/Shiaoming/ALIKED/main/models/aliked-n16.pth" "${D}/aliked-n16.pth" || true
+egomatch_download "https://dl.fbaipublicfiles.com/dinov2/dinov2_vitl14/dinov2_vitl14_pretrain.pth" \
+    "${EGOMATCH_WEIGHTS}/dinov2_vitl14/dinov2_vitl14_pretrain.pth"
+echo "=== files"
+ls -la "${D}" "${EGOMATCH_WEIGHTS}/dinov2_vitl14" "${H}"
+python - <<'PY'
+import os, torch
+d = os.path.join(os.environ["EGOMATCH_WEIGHTS"], "hub", "checkpoints")
+for f in sorted(os.listdir(d)):
+    try:
+        sd = torch.load(os.path.join(d, f), map_location="cpu")
+        n = sd.get("state_dict", sd) if isinstance(sd, dict) else sd
+        print("OK  ", f, "tensors:", len(n) if hasattr(n, "__len__") else type(n))
+    except Exception as e:
+        print("BAD ", f, type(e).__name__, str(e)[:100])
+PY

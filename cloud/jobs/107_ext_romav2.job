@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# 107_ext_romav2: RoMa v2 ("RoMa v2: Harder Better Faster Denser Feature Matching", arXiv 2511.15706) in its own virtual
+# environment (venvs/romav2, torch 2.11 / torchvision 0.26; jobs 007), with the setting its authors use for ScanNet-1500 and
+# MegaDepth-1500 (800 px, refined at 1024 px, bidirectional, 5000 balanced samples).
+# The pairs of every benchmark are exported at the working size (tools/bench_export.py), matched in the other
+# environment (tools/external_match.py) and evaluated here (tools/bench_import.py -> results/bench/<bench>_ext).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+W="${EGOMATCH_WORKSPACE}"
+R="${W}/repos/RoMaV2"
+PY_MAIN="${W}/.venv/bin/python"
+PY_EXT="${W}/venvs/romav2/bin/python"
+METHOD="${METHOD:-romav2}"
+CKPT="${CKPT:-${EGOMATCH_WEIGHTS}/hub/checkpoints/romav2.0.1.pt}"
+export PYTHONPATH="${R}/src:${PYTHONPATH:-}" EGOMATCH_DINOV3_DIR="${W}/repos/dinov3"
+cd "${W}"
+for bench in ${BENCHES:-scannet1500 megadepth1500 hpatches tum egodeform}; do   # 7-Scenes: job 108b (013c), after its download
+    case "${bench}" in
+        scannet1500) root="${EGOMATCH_DATA}/scannet_1500"; extra=(--step "${STEP:-1}") ;;
+        megadepth1500) root="${EGOMATCH_DATA}/megadepth_1500"; extra=(--step "${STEP:-1}") ;;
+        hpatches) root="${EGOMATCH_DATA}/hpatches/extracted"; extra=(--split all --step "${STEP:-1}") ;;
+        tum) root="${EGOMATCH_DATA}/tum_rgbd"; extra=(--per-stride 50) ;;
+        7scenes) egomatch_wait_file "${EGOMATCH_DATA}/7scenes/.complete" 14400 || { echo "7-Scenes not complete: skipped"; continue; }; root="${EGOMATCH_DATA}/7scenes"; extra=(--per-scene 100) ;;
+        egodeform) root="${EGOMATCH_DATA}/egodeform_stride16"; extra=() ;;      # held-out scenes, chained observed flow
+        scared) egomatch_wait_file "${EGOMATCH_DATA}/scared/.complete" 3600 || { echo "SCARED not prepared: skipped"; continue; }; root="${EGOMATCH_DATA}/scared"; extra=() ;;
+        *) echo "unknown bench ${bench}" >&2; continue ;;
+    esac
+    dump="${EGOMATCH_RESULTS}/export/${bench}"
+    mkdir -p "${EGOMATCH_RESULTS}/external"
+    echo "=== ${METHOD}: ${bench}  export  $(date '+%F %T')"
+    "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_export.py" --bench "${bench}" --root "${root}" "${extra[@]}" --roll 0 --out "${dump}" || continue
+    echo "=== ${METHOD}: ${bench}  match  $(date '+%F %T')"
+    "${PY_EXT}" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${dump}" --method "${METHOD}" --weights "${CKPT}" \
+        --out "${EGOMATCH_RESULTS}/external/${bench}_${METHOD}.jsonl" 2>&1 | stdbuf -oL grep -v "Warning\|warn" | tee "${EGOMATCH_RESULTS}/external/_logs/$(basename "${EGOMATCH_RESULTS}/external/${bench}_${METHOD}.jsonl" .jsonl).match.log" | tail -n 3
+    echo "=== ${METHOD}: ${bench}  evaluate  $(date '+%F %T')"
+    "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_import.py" --dump "${dump}" --matches "${EGOMATCH_RESULTS}/external/${bench}_${METHOD}.jsonl" \
+        --run "${EGOMATCH_RESULTS}/bench/${bench}_ext"
+done

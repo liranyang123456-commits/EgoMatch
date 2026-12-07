@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# 101_bench_md1500: baseline reproduction, MegaDepth-1500 (1500 pairs, 840x840), every matcher unconditioned.
+# Reference values of the literature (pose AUC@5, RoMa protocol): RoMa ~43, LoFTR-family ~25-30, LightGlue ~ 30+.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+python tools/run_bench.py --bench megadepth1500 --root "${EGOMATCH_DATA}/megadepth_1500" \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma --arms raw --estimators poselib cv2 --roma-variant outdoor \
+    --out "${EGOMATCH_RESULTS}/bench/md1500_raw"

@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# 011d_env_loma: LoMa (ECCV 2026, "LoMa: Local Feature Matching Revisited": LoMa-B, and LoMa-R of "Who Handles
+# Orientation?", trained with full rotation augmentation) in its own virtual environment (venvs/loma: torch 2.11 /
+# torchvision 0.26 as the RoMa v2 environment, einops, Pillow, OpenCV, tqdm; the code of repositories/LoMa/src is put
+# on PYTHONPATH, nothing is installed).  Weights: the released files of github.com/davnords/storage (through the GitHub
+# proxy) in weights/loma.  The job fails when a check fails: GPU memory (capped at 3 GB) and time of one pair, then the
+# 15 exported ScanNet pairs of the smoke dump through tools/external_match.py -- both models, both keypoint conventions.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+W="${EGOMATCH_WORKSPACE}"
+V="${W}/venvs/loma"
+R="${EGOMATCH_REPOS}/LoMa"
+D="${EGOMATCH_WEIGHTS}/loma"
+export PIP_INDEX="${PIP_INDEX:-https://repo.huaweicloud.com/repository/pypi/simple}"
+export PIP_CACHE_DIR="${W}/.pip_cache" EGOMATCH_PIP_WHEELS="${W}/.pip_wheels"
+[[ -d "${V}" && ! -x "${V}/bin/pip" ]] && rm -rf "${V}"       # a venv without pip is no venv (python has no ensurepip)
+[[ -x "${V}/bin/pip" ]] || egomatch_make_venv "${V}" python3
+"${V}/bin/pip" install "torch==2.11.0+cu130" "torchvision==0.26.0+cu130" --index-url https://download.pytorch.org/whl/cu130 2>&1 | tail -n 3
+"${V}/bin/pip" install einops opencv-python-headless Pillow tqdm tyro 2>&1 | tail -n 3
+
+fetch() {                                                     # $1 url, $2 file: repeat until the size is the announced one
+    local want have n=0
+    mkdir -p "$(dirname "$2")"
+    want="$(curl -sIL -m 60 "$1" | tr -d '\r' | awk 'tolower($1) == "content-length:" {n = $2} END {print n}')"
+    while true; do
+        have="$(stat -c %s "$2" 2>/dev/null || echo 0)"
+        [[ -n "${want}" && "${have}" == "${want}" ]] && return 0
+        curl -fsSL -C - --connect-timeout 20 --max-time 3600 -o "$2" "$1" || true
+        have="$(stat -c %s "$2" 2>/dev/null || echo 0)"
+        [[ "${have}" -le "${want:-0}" ]] && [[ "${have}" == "${want}" ]] && return 0
+        n=$(( n + 1 )); (( n >= 40 )) && { echo "download failed: $1"; return 1; }
+    done
+}
+mkdir -p "${D}"
+G=https://ghfast.top/https://github.com/davnords/storage/releases/download/loma
+fetch "${G}/loma_B.pt" "${D}/loma_B.pt" || { echo "LoMa-B weights missing"; exit 1; }
+fetch "${G}/loma_R.pth" "${D}/loma_R.pth" || { echo "LoMa-R weights missing"; exit 1; }
+fetch "https://ghfast.top/https://github.com/Parskatt/dad/releases/download/v0.1.0/dad.pth" "${D}/dad.pth" \
+    || { echo "DaD detector weights missing"; exit 1; }                 # the package loads it when it builds the detector
+[[ -s "${EGOMATCH_WEIGHTS}/hub/checkpoints/dinov2_vitl14_pretrain.pth" ]] || { echo "DINOv2 ViT-L weights missing"; exit 1; }
+ls -la "${D}"
+
+export PYTHONPATH="${R}/src:${PYTHONPATH:-}" EGOMATCH_CUDA_CAP_GB=3
+cd "${W}"
+"${V}/bin/python" -u - <<'PY' 2>&1 | grep -v "Warning\|warn" | tail -n 6
+import sys, time
+import cv2, numpy as np, torch
+sys.path.insert(0, "/data/coding/egomatch/tools")
+import external_match as E
+print("torch", torch.__version__, flush=True)
+torch.cuda.set_per_process_memory_fraction(3.0 / (torch.cuda.get_device_properties(0).total_memory / 2 ** 30))
+base = "/data/egomatch_work/datasets/scannet_1500/images/scannet_test_1500/scene0707_00/color/"
+a = cv2.imread(base + "15.jpg"); b = cv2.imread(base + "585.jpg")
+ok = True
+for variant, name in (("b", "loma_B.pt"), ("r", "loma_R.pth")):
+    try:
+        eng = E.LoMa("/data/egomatch_work/weights/loma/" + name, variant=variant)
+        for size in ((480, 640), (840, 840)):
+            cv2.imwrite("/tmp/loma_a.jpg", cv2.resize(a, size, interpolation=cv2.INTER_AREA))
+            cv2.imwrite("/tmp/loma_b.jpg", cv2.resize(b, size, interpolation=cv2.INTER_AREA))
+            torch.cuda.reset_peak_memory_stats()
+            k0, k1, ms = eng.match(None, None, paths=("/tmp/loma_a.jpg", "/tmp/loma_b.jpg"))
+            k0, k1, ms = eng.match(None, None, paths=("/tmp/loma_a.jpg", "/tmp/loma_b.jpg"))
+            print(f"LoMa-{variant} {size[0]}x{size[1]}: {len(k0)} matches, {ms:.0f} ms per pair, peak {torch.cuda.max_memory_allocated() / 2 ** 30:.2f} GiB, "
+                  f"k0[:2] {np.round(k0[:2], 2).tolist()}", flush=True)
+    except Exception:
+        import traceback; traceback.print_exc(); ok = False
+sys.exit(0 if ok else 1)
+PY
+[[ ${PIPESTATUS[0]} -eq 0 ]] || { echo "LoMa pair check failed"; exit 1; }
+
+DUMP="${EGOMATCH_RESULTS}/export/_smoke_scannet"
+[[ -s "${DUMP}/pairs.jsonl" ]] || "${W}/.venv/bin/python" "${EGOMATCH_DIR}/tools/bench_export.py" --bench scannet1500 \
+    --root "${EGOMATCH_DATA}/scannet_1500" --step 100 --roll 0 --out "${DUMP}" 2>&1 | tail -n 2
+rm -rf "${EGOMATCH_RESULTS}/bench/_smoke_loma"
+ok=0
+for run in "loma loma_B.pt 0.5 loma_s05" "loma loma_B.pt 0.0 loma_s00" "loma_r loma_R.pth 0.5 loma_r"; do
+    set -- ${run}
+    out="${EGOMATCH_RESULTS}/external/_smoke_${4}.jsonl"
+    rm -f "${out}"
+    EGOMATCH_LOMA_SHIFT="$3" "${V}/bin/python" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${DUMP}" --method "$1" \
+        --weights "${D}/$2" --max-pairs 15 --name "$4" --out "${out}" 2>&1 | grep -v "Warning\|warn" | tail -n 1
+    if [[ -s "${out}" ]] && ! grep -q '"error"' "${out}"; then ok=$(( ok + 1 )); else echo "FAILED: ${4}"; fi
+    "${W}/.venv/bin/python" "${EGOMATCH_DIR}/tools/bench_import.py" --dump "${DUMP}" --matches "${out}" \
+        --run "${EGOMATCH_RESULTS}/bench/_smoke_loma" 2>&1 | grep "^loma"
+done
+(( ok == 3 )) || { echo "LoMa smoke failed (${ok} of 3)"; exit 1; }

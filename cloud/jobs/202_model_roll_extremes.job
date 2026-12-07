@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# 202_model_roll_extremes: OUR decoupler where the VGGT competitor of job 193 collapses: rolls 90 / 135 / 180
+# (VGGT-as-decoupler on MegaDepth falls from 67.6 at 60 deg to 15.5 at 180 -- a web-trained geometry model does not
+# take extreme roll; our module trains with roll augmentation) and, on EgoDeform, our first model arms at all
+# (0-180 deg: the coupled-motion benchmark where VGGT's rigid warp already loses to a plain de-roll, ELoFTR 44.7
+# against 54.3 with the exact roll at 60 deg).  Arms raw / our de-roll / the exact roll (upper bound), matchers
+# SP+LightGlue, EfficientLoFTR, RoMa, S3's newest checkpoint at run time.  Rolls 0 and 60 of MegaDepth and
+# ScanNet are already measured (jobs 179 / 197z / 203) and are NOT repeated.  Cost: about 4300 records, 1-1.5 h,
+# lane gpu2 (idle since 193).  Results: results/bench/extreme_<bench>/.  A small-sample read while S3 trains -- the
+# paper's number is job 201 with the final checkpoint (rolls 0 and 60).
+set -uo pipefail
+S3=/data/coding/egomatch_s3
+cd "${S3}"
+source "${S3}/cloud/common.sh"
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos" OMP_NUM_THREADS=2
+src="$(ls -1 "${EGOMATCH_RUNS}/s3_indoor_512x640"/checkpoint_step*.pt | sort | tail -n 1)"
+ck="${EGOMATCH_RUNS}/s3_probe_ckpt_current.pt"
+cp "${src}" "${ck}"
+echo "=== extreme rolls with ${src}  $(date '+%F %T')"
+A="raw deroll_model deroll_oracle"
+python tools/run_bench.py --bench megadepth1500 --root "${EGOMATCH_DATA}/megadepth_1500" --step 20 --roma-variant outdoor \
+    --methods sp_lg eloftr roma --arms ${A} --roll 90 135 180 --epihdec "${ck}" --workers 3 \
+    --out "${EGOMATCH_RESULTS}/bench/extreme_megadepth1500" || echo "megadepth failed"
+python tools/run_bench.py --bench scannet1500 --root "${EGOMATCH_DATA}/scannet_1500" --step 10 --roma-variant indoor \
+    --methods sp_lg eloftr roma --arms ${A} --roll 90 135 180 --epihdec "${ck}" --workers 3 \
+    --out "${EGOMATCH_RESULTS}/bench/extreme_scannet1500" || echo "scannet failed"
+python tools/run_bench.py --bench egodeform --root "${EGOMATCH_DATA}/egodeform_stride16" --per-scene 3 --roma-variant indoor \
+    --methods sp_lg eloftr roma --arms ${A} --roll 0 60 90 135 180 --epihdec "${ck}" --workers 3 \
+    --out "${EGOMATCH_RESULTS}/bench/extreme_egodeform" || echo "egodeform failed"
+rm -f "${ck}"
+echo "=== done  $(date '+%F %T')"

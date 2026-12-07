@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# 104x_probe_s1: health check of the newest S1 checkpoint on held-out pairs (probes/s1_val_probe.py: geometry errors,
+# reachability and hit rate of the ray hypotheses with the model's own and with the ground-truth geometry -- the
+# training log's ray_acc and the validation's val/ray_acc are different quantities).  Light lane, capped at 3 GB,
+# a few minutes.  Re-queue it (delete the .status) to look at a later checkpoint.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+python "${EGOMATCH_WORKSPACE}/probes/s1_val_probe.py" "${EGOMATCH_RUNS}/s1_epihdec_512x640" 0 16 2>&1 | grep -v "Warning\|warn" | tail -n 45

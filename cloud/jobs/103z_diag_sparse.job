@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# 103z_diag_sparse: why UFM and XFeat are weak on MegaDepth-1500 in the bench (pose AUC@5 37.8 / 34.9 with MMA@3 of
+# 83 % / 49 %): five ways to turn UFM's dense flow into matches (grid spacing, covisibility threshold, cap) and XFeat /
+# XFeat* with RGB against BGR inputs, on 60 MegaDepth pairs and 40 ScanNet pairs.  Read-only diagnostic, a few minutes.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+cd "${EGOMATCH_WORKSPACE}"
+echo "=== MegaDepth-1500  $(date '+%F %T')"
+python "${EGOMATCH_DIR}/tools/diag_sparse.py" megadepth1500 "${EGOMATCH_DATA}/megadepth_1500" 25 60 2>&1 | grep -v "Warning\|warn" | tail -n 20
+echo "=== ScanNet-1500  $(date '+%F %T')"
+python "${EGOMATCH_DIR}/tools/diag_sparse.py" scannet1500 "${EGOMATCH_DATA}/scannet_1500" 37 40 2>&1 | grep -v "Warning\|warn" | tail -n 20

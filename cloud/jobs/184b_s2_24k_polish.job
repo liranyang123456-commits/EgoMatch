@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# 184b_s2_24k_polish: can a final refinement of the pose solver close the gap between the pose from the model's own matches
+# and the pose from ground-truth matches with the same noise?  (S2 pass 22000 on MegaDepth: 2.65 deg against 1.05 deg.)
+# The diagnostic's earlier "polish 8 x 8 px" rows on the own matches were no-ops -- a variant that sets the radius alone
+# runs without polish when the model's ``solver_polish_steps`` is 0 -- so the own matches have never been polished; with the
+# truth plus noise, 16 steps at 8 px took 1.27 -> 0.97 deg.  Variants on S2's checkpoint of pass 24000: 16 steps at 8, 4
+# and 2 px, on the own matches and on the truth plus noise.  A pose that precise would also tighten the flow: under the
+# exact pose it is 9.7 px (median per pair) against 16.8 px under the own pose.
+# Code = the S3 copy (the corrected probe; the model is S2's while FINE_ALONG is unset).  Light lane, ~5 min.
+set -uo pipefail
+S3=/data/coding/egomatch_s3
+CK="${EGOMATCH_RUNS}/s2_local_fixed_512x640/checkpoint_step0024000.pt"
+[ -f "${CK}" ] || { echo "the checkpoint of pass 24000 is not there"; exit 0; }
+cd "${S3}"
+/data/egomatch_work/.venv/bin/python probes/chain_probe.py "${EGOMATCH_RUNS}/s2_local_fixed_512x640" 24000 32 megadepth scannet

@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# 011c_env_steerers: Steerers (CVPR 2024, Bokman et al.) with DeDoDe in their own virtual environment (venvs/steerers:
+# torch 2.2 / torchvision 0.17 as the main environment, einops, Pillow, OpenCV; the code of the two repositories is
+# put on PYTHONPATH, nothing of them is installed).  Weights: the six files of the repositories' releases (through
+# the GitHub proxy) in weights/steerers.  Ends with the speed of one pair on the CPU, its speed and GPU memory on the
+# GPU (capped at 3 GB, so only this job can run out of memory next to S1 and the light lane), and an eight-pair run
+# through tools/external_match.py on a few ScanNet-1500 pairs, evaluated with both keypoint conventions.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+W="${EGOMATCH_WORKSPACE}"
+V="${W}/venvs/steerers"
+R="${EGOMATCH_REPOS}/rotation-steerers"
+D="${EGOMATCH_WEIGHTS}/steerers"
+export PIP_INDEX="${PIP_INDEX:-https://repo.huaweicloud.com/repository/pypi/simple}"
+export PIP_CACHE_DIR="${W}/.pip_cache" EGOMATCH_PIP_WHEELS="${W}/.pip_wheels"
+[[ -d "${V}" && ! -x "${V}/bin/pip" ]] && rm -rf "${V}"       # a venv without pip is no venv (python has no ensurepip)
+[[ -x "${V}/bin/pip" ]] || egomatch_make_venv "${V}" python3
+"${V}/bin/pip" install "torch==2.2.0+cu121" "torchvision==0.17.0+cu121" --index-url https://download.pytorch.org/whl/cu121 2>&1 | tail -n 3
+"${V}/bin/pip" install "numpy<2" einops opencv-python-headless Pillow 2>&1 | tail -n 3
+
+fetch() {                                                     # $1 url, $2 file: repeat until the size is the announced one
+    local want have n=0
+    mkdir -p "$(dirname "$2")"
+    want="$(curl -sIL -m 60 "$1" | tr -d '\r' | awk 'tolower($1) == "content-length:" {n = $2} END {print n}')"
+    while true; do
+        have="$(stat -c %s "$2" 2>/dev/null || echo 0)"
+        [[ -n "${want}" && "${have}" == "${want}" ]] && return 0
+        curl -fsSL -C - --connect-timeout 20 --max-time 1800 -o "$2" "$1" || true
+        have="$(stat -c %s "$2" 2>/dev/null || echo 0)"
+        [[ "${have}" -le "${want:-0}" ]] && [[ "${have}" == "${want}" ]] && return 0
+        n=$(( n + 1 )); (( n >= 40 )) && { echo "download failed: $1"; return 1; }
+    done
+}
+mkdir -p "${D}"
+G=https://ghfast.top/https://github.com
+for f in dedode_detector_L.pth; do fetch "${G}/Parskatt/DeDoDe/releases/download/dedode_pretrained_models/${f}" "${D}/${f}"; done
+for f in B_C4_steerer_setting_A.pth B_SO2_Spread_descriptor_setting_B.pth B_SO2_Spread_steerer_setting_B.pth \
+         B_C4_Perm_descriptor_setting_C.pth B_C4_Perm_steerer_setting_C.pth; do
+    fetch "${G}/georg-bn/rotation-steerers/releases/download/release-2/${f}" "${D}/${f}"
+done
+ls -la "${D}"
+
+export OMP_NUM_THREADS=8 EGOMATCH_CPU_THREADS=8
+export PYTHONPATH="${R}:${R}/DeDoDe:${PYTHONPATH:-}"
+cd "${W}"
+rm -f /tmp/steerers_device.txt
+"${V}/bin/python" -u - <<'PY'
+import sys, time
+import cv2, numpy as np, torch
+sys.path.insert(0, "/data/coding/egomatch/tools")
+import external_match as E
+print("torch", torch.__version__, "threads", torch.get_num_threads(), flush=True)
+base = "/data/egomatch_work/datasets/scannet_1500/images/scannet_test_1500/scene0707_00/color/"
+a = cv2.cvtColor(cv2.imread(base + "15.jpg"), cv2.COLOR_BGR2RGB)
+b = cv2.cvtColor(cv2.imread(base + "585.jpg"), cv2.COLOR_BGR2RGB)
+sizes = (("480x640", (640, 480)), ("840x840", (840, 840)))
+cpu = E.Steerers(device="cpu")
+for name, size in sizes:
+    img0 = cv2.resize(a, size, interpolation=cv2.INTER_AREA); img1 = cv2.resize(b, size, interpolation=cv2.INTER_AREA)
+    try:
+        k0, k1, ms = cpu.match(img0, img1); k0, k1, ms = cpu.match(img0, img1)
+        print(f"cpu  {name}: {len(k0)} matches, {ms:.0f} ms per pair, k0[:2] {np.round(k0[:2], 2).tolist()}", flush=True)
+    except Exception:
+        import traceback; traceback.print_exc()
+device = "cpu"
+if torch.cuda.is_available():
+    torch.cuda.set_per_process_memory_fraction(3.0 / (torch.cuda.get_device_properties(0).total_memory / 2 ** 30))
+    try:
+        gpu = E.Steerers(device="cuda")
+        for name, size in sizes:
+            img0 = cv2.resize(a, size, interpolation=cv2.INTER_AREA); img1 = cv2.resize(b, size, interpolation=cv2.INTER_AREA)
+            torch.cuda.reset_peak_memory_stats()
+            k0, k1, ms = gpu.match(img0, img1); k0, k1, ms = gpu.match(img0, img1)
+            print(f"cuda {name}: {len(k0)} matches, {ms:.0f} ms per pair, peak {torch.cuda.max_memory_allocated() / 2 ** 30:.2f} GiB, "
+                  f"k0[:2] {np.round(k0[:2], 2).tolist()}", flush=True)
+        device = "cuda"
+    except torch.cuda.OutOfMemoryError:
+        print("cuda: out of memory under the 3 GB cap -> the CPU is used below", flush=True)
+        torch.cuda.empty_cache()
+    except Exception:
+        import traceback; traceback.print_exc()
+else:
+    print("cuda not visible -> the CPU is used below", flush=True)
+open("/tmp/steerers_device.txt", "w").write(device)
+PY
+DEV="$(cat /tmp/steerers_device.txt 2>/dev/null || echo cpu)"
+echo "device of the pipeline check: ${DEV}"
+if [[ "${DEV}" == "cuda" ]]; then export EGOMATCH_CUDA_CAP_GB=3; else export CUDA_VISIBLE_DEVICES=""; fi
+DUMP="${EGOMATCH_RESULTS}/export/_smoke_scannet"
+rm -rf "${DUMP}"
+"${W}/.venv/bin/python" "${EGOMATCH_DIR}/tools/bench_export.py" --bench scannet1500 --root "${EGOMATCH_DATA}/scannet_1500" --step 100 \
+    --roll 0 --out "${DUMP}" 2>&1 | tail -n 2
+mkdir -p "${EGOMATCH_RESULTS}/external" "${EGOMATCH_RESULTS}/bench"
+rm -rf "${EGOMATCH_RESULTS}/bench/_smoke_steerers"
+for shift in 0.5 0.0; do
+    out="${EGOMATCH_RESULTS}/external/_smoke_steerers_${shift}.jsonl"
+    rm -f "${out}"
+    EGOMATCH_STEERERS_SHIFT="${shift}" "${V}/bin/python" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${DUMP}" --method steerers \
+        --device "${DEV}" --max-pairs 8 --name "steerers_s${shift}" --out "${out}" 2>&1 | tail -n 3
+    "${W}/.venv/bin/python" "${EGOMATCH_DIR}/tools/bench_import.py" --dump "${DUMP}" --matches "${out}" \
+        --run "${EGOMATCH_RESULTS}/bench/_smoke_steerers" 2>&1 | tail -n 4
+done

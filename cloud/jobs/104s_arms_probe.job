@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# 104s_arms_probe: what the prior of an S1 checkpoint does to the matchers, early and on the CPU (the milestone bench 116
+# needs the GPU lane): CKPT (default: the newest checkpoint, copied first because the training keeps only the last three),
+# N pairs of ScanNet-1500 and of MegaDepth-1500, SuperPoint+LightGlue and EfficientLoFTR, raw / exact de-roll / exact
+# warp / exact bias against de-roll, warp and the two bias arms with the model's own prior
+# -> results/bench/_probe_arms_<step>_<bench>.  About 12 min at N=8.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 CUDA_VISIBLE_DEVICES="" EGOMATCH_CPU_THREADS=2 EGOMATCH_LOAD_WORKERS=2
+R="${EGOMATCH_RUNS}/s1_epihdec_512x640"
+CKPT="${CKPT:-$(ls -1 "${R}"/checkpoint_step*.pt | sort | tail -n 1)}"
+step="$(basename "${CKPT}" .pt | sed 's/checkpoint_step//; s/^0*//')"
+mkdir -p "${EGOMATCH_WORKSPACE}/probe_ckpt"
+cp "${CKPT}" "${EGOMATCH_WORKSPACE}/probe_ckpt/checkpoint_step${step}.pt"
+CKPT="${EGOMATCH_WORKSPACE}/probe_ckpt/checkpoint_step${step}.pt"
+echo "=== checkpoint ${step}  $(date '+%F %T')"
+N="${N:-8}"
+for bench in ${BENCHES:-scannet1500 megadepth1500}; do
+    case "${bench}" in
+        scannet1500) root="${EGOMATCH_DATA}/scannet_1500"; variant=indoor; extra=(--step 150) ;;
+        megadepth1500) root="${EGOMATCH_DATA}/megadepth_1500"; variant=outdoor; extra=(--step 150) ;;
+        *) echo "unknown bench ${bench}" >&2; continue ;;
+    esac
+    echo "=== ${bench}  $(date '+%T')"
+    python tools/run_bench.py --bench "${bench}" --root "${root}" --roma-variant "${variant}" "${extra[@]}" --max-pairs "${N}" \
+        --methods sp_lg eloftr --arms raw deroll_oracle warp_gt bias_gt deroll_model warp_model bias_model bias_model_iso \
+        --epihdec "${CKPT}" --device cpu --workers 2 --out "${EGOMATCH_RESULTS}/bench/_probe_arms_${step}_${bench}" 2>&1 \
+        | grep -v "Warning\|warn(\|^  loading" | tail -n 16
+done
+echo "=== done  $(date '+%F %T')"

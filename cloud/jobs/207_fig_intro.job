@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# 207_fig_intro: render Figure 1 of the paper (the user asked on 2026-12-07 for an introduction figure that SHOWS
+# what ego-motion decoupling does to feature extraction and matching, in a rendered / simulated style):
+# row A -- the exact ego-motion flow of a MegaDepth-1500 pair (from its ground-truth depth and pose) against the
+#          residual flow, amplified 8x to be visible at all: the decomposition of Eq. (1) made visible;
+# row B -- the same pair with image B rolled 90 deg: frozen EfficientLoFTR without a prior (collapse) and behind
+#          the EpiHDec de-roll (restored), with the measured pose error and the roll estimate annotated.
+# tools/fig_intro.py renders both from the real data; the decoupler is S3's newest checkpoint at run time.
+# Light GPU work (~5 GB, ELoFTR + EpiHDec on ONE pair), lane gpu3, about 3 minutes.
+# Output: results/figures/fig_intro.{pdf,png}.
+set -uo pipefail
+S3=/data/coding/egomatch_s3
+cd "${S3}"
+source "${S3}/cloud/common.sh"
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos" OMP_NUM_THREADS=2
+ck="${EGOMATCH_RUNS}/s3_probe_ckpt_current.pt"
+cp "$(ls -1 "${EGOMATCH_RUNS}/s3_indoor_512x640"/checkpoint_step*.pt | sort | tail -n 1)" "${ck}"
+python tools/fig_intro.py --root "${EGOMATCH_DATA}/megadepth_1500" --ckpt "${ck}" \
+    --out "${EGOMATCH_RESULTS}/figures" --index 18 --roll 90 || echo "fig_intro failed"
+rm -f "${ck}"
+echo "=== done  $(date '+%F %T')"

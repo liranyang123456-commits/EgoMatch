@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# 177_pilot_p6_readout_self: the pilot of the content-only read-off (READOUT=self).  Why (2026-12-05 20:50-21:05, probes
+# raw_match_probe / sim_diag on held-out pairs): the coarse matcher of the first design answers "the target is where the
+# query is" -- after 1,500 passes of the base pilot, and after 40,000 passes of the main run, 96-98 % of the row maxima lie
+# within 2 cells of the query's own cell while the true target is 7 cells away in median; its coarse accuracy fell from
+# 0.13-0.21 at init (content-driven) to 0.01, and the coarse loss from 13.6 to 5.8 on the way.  With the inter-view
+# cross-attention before its read-off the similarity can copy the other image at the same relative position, and on pairs
+# that move little (MegaDepth overlap >= 0.3, TUM, simulation) that is a cheaper way down the matching loss than matching
+# content.  Detaching the sweep (pilot p1) did not change it (0.009 / 0.009 / 0.008 at passes 250 / 500 / 750), so p2-p5
+# were taken out of the queue.  Now the similarity is read off tokens of self-attention within each image (padding cells
+# masked), the inter-view blocks and the geometry token follow; everything else is the recipe of pilot p0.
+# Budget: 1200 passes = 600 updates = 77k pairs (about 30 min alone), LR schedule of the main run (warmup 100 updates),
+# ground-truth coarse targets in the solvers for the first 300 passes, validation of 8 x 64 held-out pairs every 50 updates
+# (100 passes): the coarse accuracy has to stay above its init (0.19-0.21 on these pairs) and rise, where p0 fell to 0.009
+# at pass 250.  Run folder runs/pilot_p6_readout_self.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=300 CKPT_EVERY=100
+export STEPS=1200 SCHED_STEPS=100000 WARMUP=100 TEACHER=150 VAL_EVERY=50
+export BONN_SEQUENCE=/nonexistent
+export READOUT=self
+export RUN_NAME=pilot_p6_readout_self
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME}"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log" | awk '{printf "%s %s | coarse16 %s | rot %s dir %s roll %s epe %s | ray %s gate %s | MD: rot %s roll %s epe %s | ScanNet: rot %s roll %s epe %s\n", $2, $3, $23, $4, $7, $10, $13, $17, $15, $28, $30, $32, $35, $37, $39}'

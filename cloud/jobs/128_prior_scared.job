@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# PARKED (not queued by default): measured 2026-12-04, the ground truth of this data is about 5 px off at 512x640 even
+# for almost static pairs (tracker / depth alignment), too coarse for MMA@3 -- usable for pose AUC or MMA@10 only.
+# Run with BENCHES=scared or by re-queuing the job when that is wanted.
+# 128_prior_scared: oracle prior study on SCARED (all pairs); protocol of 120_prior_tum.  The prior is the rigid
+# reprojection of the keyframe depth through the tracker pose (exact / + 3 px / + 8 px / rotation only), used as an
+# RGB warp of image 1 or as the attention bias of EfficientLoFTR.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+egomatch_wait_file "${EGOMATCH_DATA}/scared/.complete" 3600 || { echo "SCARED not prepared"; exit 0; }
+python tools/run_bench.py --bench scared --root "${EGOMATCH_DATA}/scared" --roma-variant indoor     --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma     --arms raw warp_gt warp_n3 warp_n8 warp_rot bias_gt bias_n3 bias_n8 bias_rot     --out "${EGOMATCH_RESULTS}/bench/prior_scared"

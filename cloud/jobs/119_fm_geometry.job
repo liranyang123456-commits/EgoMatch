@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# 119_fm_geometry: the geometry foundation models on the pairs of the main table (roll 0) with their geometry stored:
+# MASt3R, DUNE-MASt3R and VGGT (CVPR 2025) each in its own environment (tools/external_match.py --geometry: relative pose,
+# depth of image 0, its confidence and the model's intrinsics per pair, under <dump>/geometry/<method>/0/<index>.npz),
+# exported once into results/export/<bench>_fm.  The pose of MASt3R and DUNE-MASt3R is dust3r's global alignment of the
+# pair (both directions of the pairwise inference, the PointCloudOptimizer of the repository's demo), VGGT's is its camera
+# head.  Job 160_prior_fm then runs de-roll / image warp / attention bias with these priors next to EpiHDec's.  Waits for
+# S1's final checkpoint: the models are GPU-heavy and cost the training ~30 % of its speed.
+# About 1233 pairs: about 3 s each for MASt3R and DUNE-MASt3R, 1.5 s for VGGT: about 2.5 h after S1.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+W="${EGOMATCH_WORKSPACE}"
+R="${W}/repos"
+PY_MAIN="${W}/.venv/bin/python"
+STEP="${STEP:-6}"
+EGO_PER_SCENE="${EGO_PER_SCENE:-3}"
+TUM_PER_STRIDE="${TUM_PER_STRIDE:-20}"
+SEVEN_PER_SCENE="${SEVEN_PER_SCENE:-30}"
+HP_STEP="${HP_STEP:-8}"
+n=0
+WAIT_S1="${WAIT_S1:-0}"                                                     # S1 was stopped at pass 40,000 on 2026-12-05: nothing to wait for by default
+if [[ "${WAIT_S1}" != "0" ]]; then
+    while [[ ! -f "${EGOMATCH_RUNS}/s1_epihdec_512x640/checkpoint_step0100000.pt" ]]; do
+        sleep 120; n=$(( n + 1 ))
+        (( n % 30 == 0 )) && echo "waiting for the end of S1  ($(date '+%F %T'))"
+    done
+fi
+mkdir -p "${EGOMATCH_RESULTS}/external"
+cd "${W}"
+for bench in ${BENCHES:-scannet1500 megadepth1500 egodeform tum 7scenes hpatches}; do
+    case "${bench}" in
+        scannet1500) root="${EGOMATCH_DATA}/scannet_1500"; extra=(--step "${STEP}") ;;
+        megadepth1500) root="${EGOMATCH_DATA}/megadepth_1500"; extra=(--step "${STEP}") ;;
+        hpatches) root="${EGOMATCH_DATA}/hpatches/extracted"; extra=(--split all --step "${HP_STEP}") ;;
+        tum) root="${EGOMATCH_DATA}/tum_rgbd"; extra=(--per-stride "${TUM_PER_STRIDE}") ;;
+        7scenes) egomatch_wait_file "${EGOMATCH_DATA}/7scenes/.complete" 14400 || { echo "7-Scenes not complete: skipped"; continue; }; root="${EGOMATCH_DATA}/7scenes"; extra=(--per-scene "${SEVEN_PER_SCENE}") ;;
+        egodeform) root="${EGOMATCH_DATA}/egodeform_stride16"; extra=(--per-scene "${EGO_PER_SCENE}") ;;
+        *) echo "unknown bench ${bench}" >&2; continue ;;
+    esac
+    dump="${EGOMATCH_RESULTS}/export/${bench}_fm"
+    echo "=== ${bench}: export  $(date '+%F %T')"
+    "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_export.py" --bench "${bench}" --root "${root}" "${extra[@]}" --roll 0 --out "${dump}" || continue
+    for method in ${METHODS:-mast3r vggt dune_mast3r}; do
+        case "${method}" in
+            mast3r) PY="${W}/venvs/mast3r/bin/python"; PP="${R}/mast3r:${R}/mast3r/dust3r"; WEIGHTS="${EGOMATCH_WEIGHTS}/mast3r/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth" ;;
+            dune_mast3r) PY="${W}/venvs/mast3r/bin/python"; PP="${R}/mast3r:${R}/mast3r/dust3r"; WEIGHTS="${EGOMATCH_WEIGHTS}/mast3r/dunemast3r_cvpr25_vitbase.pth" ;;
+            vggt) PY="${W}/venvs/vggt/bin/python"; PP="${R}/vggt"; WEIGHTS="${EGOMATCH_WEIGHTS}/vggt" ;;
+            *) echo "unknown method ${method}" >&2; continue ;;
+        esac
+        echo "=== ${bench}: ${method} with geometry  $(date '+%F %T')"
+        PYTHONPATH="${PP}:${PYTHONPATH:-}" "${PY}" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${dump}" --method "${method}" \
+            --weights "${WEIGHTS}" --geometry --out "${EGOMATCH_RESULTS}/external/${bench}_fm_${method}.jsonl" 2>&1 | stdbuf -oL grep -v "Warning\|warn" | tee "${EGOMATCH_RESULTS}/external/_logs/$(basename "${EGOMATCH_RESULTS}/external/${bench}_fm_${method}.jsonl" .jsonl).match.log" | tail -n 2
+        echo "    geometry files: $(find "${dump}/geometry/${method}" -name "*.npz" 2>/dev/null | wc -l)"
+    done
+done
+echo "=== done  $(date '+%F %T')"

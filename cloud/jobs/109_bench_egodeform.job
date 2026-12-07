@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# 109_bench_egodeform: the endoscopy simulation (EgoDeform) on the 20 scenes that no training run sees
+# (egomatch/data/__init__.py::EGODEFORM_HOLDOUT), 300 wide-baseline keyframe pairs (frame gaps 30-45) of 256x320,
+# the unconditioned matchers (raw).  Ground truth = the observed flow (camera + tissue) chained step by step, so the
+# matching accuracy counts the tissue deformation; the pose AUC uses the chained camera pose (pure-rotation scenes:
+# rotation error only).  Groups: family of the scene, version (camera_only / tissue_only / both).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+python tools/run_bench.py --bench egodeform --root "${EGOMATCH_DATA}/egodeform_stride16" --per-scene 6 \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma --arms raw --estimators poselib cv2 --roma-variant indoor \
+    --out "${EGOMATCH_RESULTS}/bench/egodeform_raw"

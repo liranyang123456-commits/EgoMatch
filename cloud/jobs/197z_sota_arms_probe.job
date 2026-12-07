@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# 197z_sota_arms_probe: can OUR decoupler lift the STRONGEST matchers (RoMa, UFM) under camera roll?  The exact-roll
+# ceiling on the roll runs (verified 2026-12-06 20:50): MegaDepth-1500 pose AUC@5 RoMa raw 67.6/66.5/60.6/33.9/0/0 at
+# rolls 0/30/60/90/135/180 against 67.6/68.2/68.0/66.8/67.3/67.4 with the exact roll; UFM raw 33.9/28.4/12.7/7.1/1.9/1.4
+# against 33.9/33.0/32.4/31.3/32.0/33.9.  This probe measures how much of that ceiling S3's CURRENT checkpoint captures:
+# the newest checkpoint at run time (copied at once -- the trainer keeps only its last three), arms raw / SIFT roll / our
+# de-roll / exact roll, rolls 0 and 60: ScanNet-1500 every 10th pair (150), MegaDepth-1500 every 20th (75).  About 20 min.
+# Results: results/decoupler/s3_sota_probe_<bench>/.  A small-sample read while S3 trains -- the paper's number is job 201
+# with S3's final checkpoint.  Code = the S3 copy (S3's own code).  Lane gpu3, runs when 197_dedode_roll_main ends.
+set -uo pipefail
+S3=/data/coding/egomatch_s3
+cd "${S3}"
+source "${S3}/cloud/common.sh"
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos" OMP_NUM_THREADS=2
+src="$(ls -1 "${EGOMATCH_RUNS}/s3_indoor_512x640"/checkpoint_step*.pt | sort | tail -n 1)"
+echo "=== probe checkpoint: ${src}  $(date '+%F %T')"
+ck="${EGOMATCH_RUNS}/s3_probe_ckpt_current.pt"
+cp "${src}" "${ck}"
+A="raw deroll_sift deroll_model deroll_oracle"
+BENCHES="scannet1500" STEP=10 METHODS="roma ufm" ARMS="${A}" ROLL="0 60" WORKERS=4 \
+    bash "${S3}/cloud/13_bench_decoupler.sh" "${EGOMATCH_WORKSPACE}" "${ck}" s3_sota_probe_scannet \
+    || echo "probe on scannet1500 failed"
+BENCHES="megadepth1500" STEP=20 METHODS="roma ufm" ARMS="${A}" ROLL="0 60" WORKERS=4 \
+    bash "${S3}/cloud/13_bench_decoupler.sh" "${EGOMATCH_WORKSPACE}" "${ck}" s3_sota_probe_megadepth \
+    || echo "probe on megadepth1500 failed"
+rm -f "${ck}"
+echo "=== done  $(date '+%F %T')"

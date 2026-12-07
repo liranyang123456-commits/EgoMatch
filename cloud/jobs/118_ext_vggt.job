@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# 118_ext_vggt: VGGT (CVPR 2025) as a raw matcher in its own virtual environment (venvs/vggt): its track head follows a
+# 16-pixel grid of image 0 into image 1 with the thresholds of the repository's demo (tools/external_match.py), the pairs
+# of every benchmark exported at the working size (tools/bench_export.py) and the matches evaluated in the main environment
+# (tools/bench_import.py -> results/bench/<bench>_ext), as jobs 105-107 do for the other external matchers.  About 6 GB of
+# GPU memory, so it waits for the end of S1.  About 5100 pairs at 0.5-1 s: about 1 h.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+W="${EGOMATCH_WORKSPACE}"
+R="${W}/repos/vggt"
+PY_MAIN="${W}/.venv/bin/python"
+PY_EXT="${W}/venvs/vggt/bin/python"
+export PYTHONPATH="${R}:${PYTHONPATH:-}"
+n=0
+WAIT_S1="${WAIT_S1:-0}"                                                     # S1 was stopped at pass 40,000 on 2026-12-05: nothing to wait for by default
+if [[ "${WAIT_S1}" != "0" ]]; then
+    while [[ ! -f "${EGOMATCH_RUNS}/s1_epihdec_512x640/checkpoint_step0100000.pt" ]]; do
+        sleep 120; n=$(( n + 1 ))
+        (( n % 30 == 0 )) && echo "waiting for the end of S1  ($(date '+%F %T'))"
+    done
+fi
+mkdir -p "${EGOMATCH_RESULTS}/external"
+cd "${W}"
+for bench in ${BENCHES:-scannet1500 megadepth1500 hpatches tum egodeform 7scenes}; do
+    case "${bench}" in
+        scannet1500) root="${EGOMATCH_DATA}/scannet_1500"; extra=(--step "${STEP:-1}") ;;
+        megadepth1500) root="${EGOMATCH_DATA}/megadepth_1500"; extra=(--step "${STEP:-1}") ;;
+        hpatches) root="${EGOMATCH_DATA}/hpatches/extracted"; extra=(--split all --step "${STEP:-1}") ;;
+        tum) root="${EGOMATCH_DATA}/tum_rgbd"; extra=(--per-stride 50) ;;
+        7scenes) egomatch_wait_file "${EGOMATCH_DATA}/7scenes/.complete" 14400 || { echo "7-Scenes not complete: skipped"; continue; }; root="${EGOMATCH_DATA}/7scenes"; extra=(--per-scene 100) ;;
+        egodeform) root="${EGOMATCH_DATA}/egodeform_stride16"; extra=() ;;      # held-out scenes, chained observed flow
+        *) echo "unknown bench ${bench}" >&2; continue ;;
+    esac
+    dump="${EGOMATCH_RESULTS}/export/${bench}"
+    echo "=== vggt: ${bench}  export  $(date '+%F %T')"
+    "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_export.py" --bench "${bench}" --root "${root}" "${extra[@]}" --roll 0 --out "${dump}" || continue
+    echo "=== vggt: ${bench}  match  $(date '+%F %T')"
+    "${PY_EXT}" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${dump}" --method vggt \
+        --weights "${EGOMATCH_WEIGHTS}/vggt" --out "${EGOMATCH_RESULTS}/external/${bench}_vggt.jsonl" 2>&1 | stdbuf -oL grep -v "Warning\|warn" | tee "${EGOMATCH_RESULTS}/external/_logs/$(basename "${EGOMATCH_RESULTS}/external/${bench}_vggt.jsonl" .jsonl).match.log" | tail -n 3
+    echo "=== vggt: ${bench}  evaluate  $(date '+%F %T')"
+    "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_import.py" --dump "${dump}" --matches "${EGOMATCH_RESULTS}/external/${bench}_vggt.jsonl" \
+        --run "${EGOMATCH_RESULTS}/bench/${bench}_ext"
+done
+echo "=== done  $(date '+%F %T')"

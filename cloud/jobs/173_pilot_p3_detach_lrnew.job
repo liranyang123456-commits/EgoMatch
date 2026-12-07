@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# 173_pilot_p3_detach_lrnew: pilot run, recipe P3 = P1 plus a tenfold learning rate for the new modules (matcher and sweep
+# head, --lr-new 1e-3; the two fine-tuned ViT blocks stay at 2e-5).  The CPU probe shows that 2e-4 fits two pairs in
+# 40 steps with the matching loss alone; whether the new modules (8.1 M parameters, random start) want more with
+# 128 pairs per update is a question for the GPU.
+# See 170_pilot_p0_base.job for the diagnosis and the common budget.
+# Memory: ~57 GiB like the main run -> it fits only once S1 is stopped; then it goes to the training lane
+# (queue lane gpu, normal priority):  bash cloud/queue.sh /data/egomatch_work add gpu 173_pilot_p3_detach_lrnew 'bash cloud/jobs/173_pilot_p3_detach_lrnew.job'
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=500 CKPT_EVERY=250
+export STEPS=1500 SCHED_STEPS=100000 WARMUP=100 TEACHER=150 VAL_EVERY=125
+export BONN_SEQUENCE=/nonexistent
+export SWEEP_DETACH=all LR_NEW=1e-3
+export RUN_NAME=pilot_p3_detach_lrnew
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME}"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log"

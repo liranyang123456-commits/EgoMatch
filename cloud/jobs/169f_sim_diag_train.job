@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# 169f_sim_diag_train: the coarse similarity of the view-augmentation pilot p7 (read-out self, min scale 0.75) measured per
+# data source, on held-out pairs and on training pairs with the training augmentation, at init and after 200 passes (its
+# coarse accuracy fell from 0.21 to 0.06 on the training batches while the coarse loss fell from 13.4 to 9.7: what did it
+# learn?).  Light lane, capped at 4 GB, about two minutes.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_CUDA_CAP_GB=4 OMP_NUM_THREADS=4 EGOMATCH_CPU_THREADS=4
+egomatch_sources "${EGOMATCH_WORKSPACE}/datasets" > /dev/null 2>&1 || true
+egomatch_eval_specs "${EGOMATCH_WORKSPACE}/datasets" check
+R="${EGOMATCH_RUNS}"
+W="${EGOMATCH_WEIGHTS_DIR:-${EGOMATCH_WORKSPACE}/weights/dinov2_vitb14}"
+CKPT=$(ls -1 "${R}/pilot_p7_view_self"/checkpoint_step*.pt 2>/dev/null | sort | tail -n 1)
+echo "--- training pairs with the training augmentation"
+python probes/sim_diag.py --data "${EGOMATCH_SPECS[@]}" --augment 0.5 0.75 --weights-dir "${W}" --pairs 16 --ckpt "${CKPT}" 2>&1 | grep -v -E "Warning|warn" | tail -n 9
+echo "--- held-out pairs, unrolled"
+python probes/sim_diag.py --data "${EGOMATCH_EVAL[@]}" --weights-dir "${W}" --pairs 16 --ckpt "${CKPT}" 2>&1 | grep -v -E "Warning|warn" | tail -n 6
+echo "--- training pairs without augmentation"
+python probes/sim_diag.py --data "${EGOMATCH_SPECS[@]}" --weights-dir "${W}" --pairs 16 --ckpt "${CKPT}" 2>&1 | grep -v -E "Warning|warn" | tail -n 9

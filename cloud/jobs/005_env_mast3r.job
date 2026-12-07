@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# 005_env_mast3r: finish the MASt3R environment (the clone of 004 is kept): torch + the dust3r requirements, both
+# packages editable, import check, checkpoint download (HuggingFace mirror).  CPU only.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+export EGOMATCH_PIP_WHEELS="${EGOMATCH_WORKSPACE}/.pip_wheels"
+export PIP_INDEX="${PIP_INDEX:-https://repo.huaweicloud.com/repository/pypi/simple}"
+export HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
+export PIP_CACHE_DIR="${EGOMATCH_WORKSPACE}/.pip_cache"
+V="${EGOMATCH_WORKSPACE}/venvs/mast3r"
+R="${EGOMATCH_WORKSPACE}/repos/mast3r"
+P="${V}/bin/pip"
+echo "=== dust3r requirements"; cat "${R}/dust3r/requirements.txt"
+echo "=== mast3r requirements"; cat "${R}/requirements.txt"
+echo "=== torch"
+"${P}" install "torch==2.3.1+cu121" "torchvision==0.18.1+cu121" --index-url https://download.pytorch.org/whl/cu121 2>&1 | tail -n 4
+echo "=== dust3r dependencies (without its torch pins)"
+"${P}" install e3nn huggingface_hub safetensors "opencv-python-headless" tqdm pillow matplotlib scikit-learn roma romp einops 2>&1 | tail -n 4
+echo "=== dust3r"
+( cd "${R}/dust3r" && "${P}" install -e . --no-deps 2>&1 | tail -n 3 )
+echo "=== mast3r"
+( cd "${R}" && "${P}" install -e . --no-deps 2>&1 | tail -n 3 )
+echo "=== import check"
+"${V}/bin/python" - <<'PY'
+import importlib
+for m in ["torch", "torchvision", "e3nn", "roma", "romp", "croco", "dust3r", "dust3r.model", "mast3r.model", "mast3r.inference", "mast3r.fast_nn", "huggingface_hub"]:
+    try:
+        mod = importlib.import_module(m)
+        print("OK     ", m, getattr(mod, "__version__", ""))
+    except Exception as e:
+        print("MISSING", m, type(e).__name__, str(e)[:200])
+PY
+echo "=== checkpoint"
+mkdir -p "${EGOMATCH_WEIGHTS}/mast3r"
+"${V}/bin/python" - <<'PY'
+import os
+from huggingface_hub import snapshot_download
+name = "naver/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric"
+p = snapshot_download(name, local_dir=os.path.join(os.environ["EGOMATCH_WEIGHTS"], "mast3r", name.split("/")[1]), token=False)
+print("downloaded to", p)
+PY
+ls -la "${EGOMATCH_WEIGHTS}/mast3r"/* | head -n 20

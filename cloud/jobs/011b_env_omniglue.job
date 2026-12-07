@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# 011b_env_omniglue: OmniGlue (CVPR 2024, "Generalizable Feature Matching with Foundation Model Guidance") in its own
+# virtual environment: TensorFlow 2.15 for the matcher and SuperPoint, CPU-only torch for DINOv2 ViT-B/14.  It runs on
+# the host cores (CUDA is hidden from it), so it never competes with S1 for the GPU.  Weights: the released og_export.zip
+# (storage.googleapis.com), SuperPoint sp_v6 of the original repository (through the GitHub proxy), DINOv2 from
+# weights/dinov2_vitb14.  Ends with a two-pair smoke through tools/external_match.py and its speed on the CPU.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+W="${EGOMATCH_WORKSPACE}"
+V="${W}/venvs/omniglue"
+R="${W}/repos/omniglue"
+D="${EGOMATCH_WEIGHTS}/omniglue"
+export PIP_INDEX="${PIP_INDEX:-https://repo.huaweicloud.com/repository/pypi/simple}"
+export PIP_CACHE_DIR="${W}/.pip_cache" EGOMATCH_PIP_WHEELS="${W}/.pip_wheels"
+[[ -d "${V}" && ! -x "${V}/bin/pip" ]] && rm -rf "${V}"       # a venv without pip is no venv (python has no ensurepip)
+[[ -x "${V}/bin/pip" ]] || egomatch_make_venv "${V}" python3
+"${V}/bin/pip" install "torch==2.5.1+cpu" --index-url https://download.pytorch.org/whl/cpu 2>&1 | tail -n 2
+"${V}/bin/pip" install "tensorflow-cpu==2.15.1" "numpy<2" "opencv-python-headless==4.10.0.84" Pillow matplotlib 2>&1 | tail -n 3 \
+    || "${V}/bin/pip" install "tensorflow==2.15.1" "numpy<2" "opencv-python-headless==4.10.0.84" Pillow matplotlib 2>&1 | tail -n 3
+
+fetch() {                                                     # $1 url, $2 file: repeat until the size is the announced one
+    local want have n=0
+    mkdir -p "$(dirname "$2")"
+    want="$(curl -sIL -m 60 "$1" | tr -d '\r' | awk 'tolower($1) == "content-length:" {n = $2} END {print n}')"
+    while true; do
+        have="$(stat -c %s "$2" 2>/dev/null || echo 0)"
+        [[ -n "${want}" && "${have}" == "${want}" ]] && return 0
+        curl -fsSL -C - --connect-timeout 20 --max-time 1800 -o "$2" "$1" || true
+        have="$(stat -c %s "$2" 2>/dev/null || echo 0)"
+        [[ "${have}" -le "${want:-0}" ]] && [[ "${have}" == "${want}" ]] && return 0
+        n=$(( n + 1 )); (( n >= 40 )) && { echo "download failed: $1"; return 1; }
+    done
+}
+mkdir -p "${D}"
+if [[ ! -d "${D}/og_export" ]]; then
+    fetch https://storage.googleapis.com/omniglue/og_export.zip "${D}/og_export.zip" && unzip -q -o "${D}/og_export.zip" -d "${D}" && rm -f "${D}/og_export.zip"
+fi
+if [[ ! -d "${D}/sp_v6" ]]; then
+    fetch https://ghfast.top/https://raw.githubusercontent.com/rpautrat/SuperPoint/master/pretrained_models/sp_v6.tgz "${D}/sp_v6.tgz" \
+        && tar -xzf "${D}/sp_v6.tgz" -C "${D}" && rm -f "${D}/sp_v6.tgz"
+fi
+ls "${D}" "${D}/og_export" "${D}/sp_v6" 2>&1 | head -n 20
+export CUDA_VISIBLE_DEVICES="" EGOMATCH_CPU_THREADS=6 OMP_NUM_THREADS=6 TF_NUM_INTRAOP_THREADS=6 TF_NUM_INTEROP_THREADS=2
+export EGOMATCH_WEIGHTS_DIR="${W}/weights/dinov2_vitb14" EGOMATCH_REPOS="${W}/repos" PYTHONPATH="${R}/src:${R}:${PYTHONPATH:-}"   # omniglue, third_party.dinov2
+cd "${W}"
+"${V}/bin/python" -u - <<'PY'
+import importlib, os, sys, time
+for m in ("tensorflow", "torch"):
+    try:
+        mod = importlib.import_module(m)
+        print("OK     ", m, getattr(mod, "__version__", ""))
+    except Exception as e:
+        print("MISSING", m, type(e).__name__, str(e)[:300])
+import numpy as np
+import tensorflow as tf
+print("tf devices:", [d.name for d in tf.config.list_physical_devices()])
+sys.path.insert(0, "/data/coding/egomatch/tools")
+import external_match as E
+base = "/data/egomatch_work/datasets/scannet_1500/images/scannet_test_1500/scene0707_00/color/"
+import cv2
+img0 = cv2.cvtColor(cv2.imread(base + "15.jpg"), cv2.COLOR_BGR2RGB)
+img1 = cv2.cvtColor(cv2.imread(base + "585.jpg"), cv2.COLOR_BGR2RGB)
+ok = False
+try:
+    eng = E.OmniGlue()
+    k0, k1, ms = eng.match(img0, img1)
+    t = time.time()
+    k0, k1, ms = eng.match(img0, img1)
+    print(f"OmniGlue: {len(k0)} matches, {ms:.0f} ms per pair (model), {time.time() - t:.1f} s wall; k0[:3] {np.round(k0[:3], 1).tolist()} k1[:3] {np.round(k1[:3], 1).tolist()}", flush=True)
+    img = cv2.resize(img0, (640, 480)); img1b = cv2.resize(img1, (640, 480))
+    t = time.time(); k0, k1, ms = eng.match(img, img1b)
+    print(f"at 480x640: {len(k0)} matches, {ms:.0f} ms per pair, {time.time() - t:.1f} s wall")
+    ok = True
+except Exception:
+    import traceback; traceback.print_exc()
+sys.exit(0 if ok else 1)
+PY

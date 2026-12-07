@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# 198_rift_roll: (1) the roll study of TUM exported for the external matchers -- the four TUM sequences no training run has
+# seen (freiburg2_desk, freiburg3_walking_*; freiburg1_desk is stage 1's training sequence and stays out), every 10th pair of
+# each stride (120 pairs), image 1 rolled in place by 0 / 30 / 60 / 90 / 135 / 180 degrees (tools/bench_export.py,
+# results/export/roll_tum); (2) RIFT2 ("RIFT2: Speeding-up RIFT with A New Rotation-Invariance Technique", Li et al. 2023;
+# RIFT: IEEE TIP 2020) under camera roll on the rolled pairs of MegaDepth-1500, ScanNet-1500, EgoDeform, 7-Scenes, HPatches
+# and TUM (5436 pairs and rolls; into the roll runs of jobs 110-114 and roll_tum): tools/rift_fast.py is the vectorised port
+# of the authors' MATLAB steps, the phase congruency is the Python port's; mutual nearest neighbours as in the authors' demo.
+# About 3-4 s a pair on an idle CPU (the phase congruency of two images), two threads -- 19 s while the host's 16 cores
+# are contended (2026-12-06 16:30), so the indoor benchmarks come first.  CPU lane, no GPU.  Resumable.
+# First look (16 MegaDepth pairs, MATLAB-faithful port): pose AUC@5 10.5 and MMA@3 17.6 % without roll against SIFT's 51.2 /
+# 77.4 %; 0.0 / 1.5 % at 60 degrees: the single-scale handcrafted descriptor does not take MegaDepth's viewpoint and scale
+# changes, so its rows will be at the bottom of the roll figure.
+set -uo pipefail
+S3=/data/coding/egomatch_s3
+cd "${S3}"
+source cloud/common.sh
+W="${EGOMATCH_WORKSPACE}"
+# It waits for the two long comparison jobs of the GPU lanes (191, 192): while they run, the 16 cores are saturated
+# (load 19-27 on 2026-12-06 16:30), this job needs 19-20 s a pair instead of 3-4 s, and it slows S2's loaders.
+for job in 191_roll_ext_light 192_roll_fm; do
+    egomatch_wait_file "${EGOMATCH_WORKSPACE}/queue/logs/${job}.status" 64800 || echo "${job} still runs after 18 h: started anyway"
+done
+echo "=== the comparison jobs of the GPU lanes are over: RIFT starts  $(date '+%F %T')"
+export OMP_NUM_THREADS=2 EGOMATCH_CPU_THREADS=2 CUDA_VISIBLE_DEVICES=""
+cd "${W}"
+DUMP_TUM="${EGOMATCH_RESULTS}/export/roll_tum"
+if [[ ! -s "${DUMP_TUM}/export_meta.json" ]]; then
+    echo "=== export roll_tum  $(date '+%F %T')"
+    "${W}/.venv/bin/python" "${S3}/tools/bench_export.py" --bench tum --root "${EGOMATCH_DATA}/tum_rgbd" \
+        --sequences freiburg2_desk freiburg3_walking --per-stride 10 --roll 0 30 60 90 135 180 --out "${DUMP_TUM}" 2>&1 | tail -n 3
+fi
+mkdir -p "${EGOMATCH_RESULTS}/external/_logs"
+for run in roll_tum roll_scannet1500 roll_7scenes roll_egodeform roll_md1500 roll_hpatches; do
+    dump="${EGOMATCH_RESULTS}/export/${run}"
+    out="${EGOMATCH_RESULTS}/external/${run}_rift.jsonl"
+    [[ -s "${dump}/export_meta.json" ]] || { echo "no export ${dump}: skipped"; continue; }
+    echo "=== rift: ${run}  match  $(date '+%F %T')"
+    nice -n 10 "${W}/.venv/bin/python" -u "${S3}/tools/external_match.py" --dump "${dump}" --method rift --device cpu --out "${out}" 2>&1 \
+        | grep -v "Warning\|warn\|pyfftw\|Falling back\|fftpack" | tee "${EGOMATCH_RESULTS}/external/_logs/${run}_rift.log" | tail -n 3
+    echo "=== rift: ${run}  evaluate  $(date '+%F %T')"
+    nice -n 10 "${W}/.venv/bin/python" "${S3}/tools/bench_import.py" --dump "${dump}" --matches "${out}" \
+        --run "${EGOMATCH_RESULTS}/bench/${run}" 2>&1 | tail -n 4
+done
+echo "=== done  $(date '+%F %T')"

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# 059_fix_exports: two jobs exported results/export/scannet1500 in the same second (013 in the CPU lane, 105 in the light
+# lane, before tools/bench_export.py wrote every file under a temporary name) and left a partial npz; the evaluation of
+# MASt3R on ScanNet-1500 stopped on it after 18 of 1500 pairs and the job went on.  CPU only.
+#   1. every npz of every export is opened, the unreadable ones are exported again (tools/export_repair.py);
+#   2. every complete matches file of results/external/<bench>_<method>.jsonl is evaluated again (tools/bench_import.py
+#      completes the run; the records that are there are kept); a file with fewer lines than its export belongs to a job
+#      that is still matching and is left alone;
+#   3. every such method is checked for holding every pair without an error (tools/bench_check.py): the job fails if one
+#      does not.
+# Re-queue it (delete its .status) whenever external jobs have finished: it is the audit of results/external.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+echo "=== 1. exports  $(date '+%F %T')"
+python tools/export_repair.py --exports "${EGOMATCH_RESULTS}/export" --reexport || echo "export repair FAILED"
+fail=0
+echo "=== 2. evaluate, 3. check  $(date '+%F %T')"
+for f in "${EGOMATCH_RESULTS}"/external/*.jsonl; do
+    name="$(basename "${f}" .jsonl)"
+    bench="${name%%_*}"; method="${name#*_}"
+    # only <bench>_<method>.jsonl of the raw runs: the roll and the geometry exports have other names
+    case "${bench}" in scannet1500|megadepth1500|hpatches|tum|egodeform|7scenes|scared) ;; *) continue ;; esac
+    case "${method}" in mast3r|dune_mast3r|romav2|steerers|affsteer|affsteer_b|loma|loma_r|omniglue|vggt) ;; *) continue ;; esac
+    dump="${EGOMATCH_RESULTS}/export/${bench}"
+    [[ -s "${dump}/pairs.jsonl" ]] || { echo "${name}: no export ${dump} -- skipped"; continue; }
+    want="$(wc -l < "${dump}/pairs.jsonl")"
+    have="$(wc -l < "${f}")"
+    if (( have < want )); then echo "${name}: ${have}/${want} pairs matched -- its job is still running, not evaluated"; continue; fi
+    if ! python tools/bench_import.py --dump "${dump}" --matches "${f}" --run "${EGOMATCH_RESULTS}/bench/${bench}_ext" 2>&1 | tail -n 3; then
+        echo "${name}: evaluation FAILED"; fail=1; continue
+    fi
+    python tools/bench_check.py --run "${EGOMATCH_RESULTS}/bench/${bench}_ext" --method "${method}" --pairs "${want}" || fail=1
+done
+echo "=== done  fail=${fail}  $(date '+%F %T')"
+(( fail == 0 ))

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# 114z_report_all: tables, figures and sign tests over everything finished so far -- the raw baselines (_raw), the
+# external methods (_ext) and the roll-stress runs (roll_*) of MegaDepth-1500, ScanNet-1500, HPatches, TUM, 7-Scenes and
+# EgoDeform (tools/bench_report.py; for every method / arm the run with the most records is used) ->
+# results/report_all/{tables,figures,report.json}.  Re-queue it whenever new runs finished.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+python tools/bench_report.py --results "${EGOMATCH_RESULTS}/bench" --only _raw _ext roll_ --out "${EGOMATCH_RESULTS}/report_all" 2>&1 | tail -n 80
+echo "=== files"
+ls "${EGOMATCH_RESULTS}/report_all/tables" "${EGOMATCH_RESULTS}/report_all/figures" 2>&1 | head -n 80 || true

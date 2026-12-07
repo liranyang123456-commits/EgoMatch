@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# 032_abl_no_vit: no ViT: the local convolutional stem only (backbone scale).
+# Ablation protocol: the S1 configuration on a SHORT schedule -- 640000 pairs = 10 % of the main budget (halved on the user's decision of 2026-12-05), same batch (64 x 2 from S1's
+# measurement), warm-up / teacher forcing scaled down (4 % / 6 % of the updates as in S1), 512x640, ~3.5-4 h alone on the A100.
+# Every ablation differs from 030_abl_base in ONE setting and is compared with it (S1's learning-rate schedule is five
+# times longer, so its intermediate checkpoints are no reference).  At the end: the model-arm benchmark of the last
+# checkpoint (cloud/13_bench_decoupler.sh -> results/decoupler/abl_no_vit) and the S2 gate evaluation of tools/eval_decoupler.py.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+source cloud/recipe.sh                                    # S1_RUN and the training switches every ablation shares
+[[ -f "${EGOMATCH_RUNS}/${S1_RUN}/checkpoint_step0100000.pt" ]] || { echo "S1 has not finished (no final checkpoint): not started -- re-queue this job after S1"; exit 0; }   # the lane falls through to the ablations when S1 fails
+RUN=abl_no_vit
+mkdir -p "${EGOMATCH_RUNS}/${RUN}"
+export ARCH=none
+cp -n "${EGOMATCH_RUNS}/${S1_RUN}/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN}/batch_512x640_none.yaml"   # same batch as S1 and the other ablations (the file is the measurement of the heavier model)
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 RUN_NAME="${RUN}" TOTAL_PAIRS=640000 WARMUP=200 TEACHER=300 VAL_EVERY=250 CKPT_EVERY=250 KEEP_EVERY=10000 VAL_BATCHES=8 WORKERS=8
+export BONN_SEQUENCE=/nonexistent
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+ckpt="$(ls -1 "${EGOMATCH_RUNS}/${RUN}"/checkpoint_step*.pt | sort | tail -n 1)"
+echo "=== final checkpoint: ${ckpt}"
+bash cloud/13_bench_decoupler.sh "${EGOMATCH_WORKSPACE}" "${ckpt}" "${RUN}"
+bash cloud/12_eval_and_probe.sh "${EGOMATCH_WORKSPACE}" "${ckpt}" || echo "gate evaluation failed"

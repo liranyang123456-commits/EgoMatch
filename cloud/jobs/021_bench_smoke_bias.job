@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# 021_bench_smoke_bias: the zero-retraining attention-bias adapter of LightGlue (SuperPoint / DISK / ALIKED) and of
+# EfficientLoFTR on a few ScanNet pairs, next to the RGB-warp arms -- checks the adapters before the prior-study runs.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+python tools/run_bench.py --bench scannet1500 --root "${EGOMATCH_DATA}/scannet_1500" --step 173 --max-pairs 6 --workers 6 \
+    --methods sp_lg disk_lg aliked_lg eloftr ufm --arms raw bias_gt bias_n3 bias_n8 bias_rot warp_gt warp_rot --roll 0 60 \
+    --out "${EGOMATCH_RESULTS}/bench/smoke_bias"

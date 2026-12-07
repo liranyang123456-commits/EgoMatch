@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# 184c_s2_24k_samples: is the pose from the model's own matches bound by the number of minimal sets behind the pose solver?
+# The solver fits the 1024 most confident of the 1280 coarse cells; on MegaDepth only about a quarter of them are true
+# correspondences (covisible share 20 % + cells without depth), and a five-point set is entirely correct with probability
+# 0.25^5 = 0.1 %: 384 sampled sets hold 0.4 such sets in expectation, and the pose then rests on the refinement of the seeds
+# -- 3.2 deg at pass 24000 against 1.2 deg from the truth with the same noise.  Variants of the link-by-link diagnostic on
+# S2's checkpoint of pass 24000: 1536, 4096 and 16384 sampled sets (also read the run time: "dec_ms" is not printed here,
+# so the job times the forward pass with 384 and with 16384 sets separately).
+# Code = the S3 copy (the probe with the extra variants; the model is S2's while FINE_ALONG is unset).  Light lane, ~10 min.
+set -uo pipefail
+S3=/data/coding/egomatch_s3
+CK="${EGOMATCH_RUNS}/s2_local_fixed_512x640/checkpoint_step0024000.pt"
+[ -f "${CK}" ] || { echo "the checkpoint of pass 24000 is not there"; exit 0; }
+cd "${S3}"
+/data/egomatch_work/.venv/bin/python probes/chain_probe.py "${EGOMATCH_RUNS}/s2_local_fixed_512x640" 24000 32 megadepth scannet
+echo "=== forward time per pair with 384 / 4096 / 16384 sampled sets (batch 2, 8 pairs of MegaDepth, training resolution)"
+/data/egomatch_work/.venv/bin/python - "${CK}" <<'PY'
+import sys, time, torch
+sys.path.insert(0, ".")
+from egomatch import data as D
+from egomatch.decoupler import EpiHDec
+state = torch.load(sys.argv[1], map_location="cpu", weights_only=False)
+a = state["args"]
+model = EpiHDec(a["arch"], coarse_layers=a["coarse_layers"], num_ray_bins=a.get("ray_bins", 16), pretrained=False,
+                unfreeze_dino_blocks=a["unfreeze_dino_blocks"], weights_dir=a["weights_dir"], flow_mode=a.get("flow_mode", "soft"),
+                learn_scale=a.get("learn_scale", False), sweep_detach=a.get("sweep_detach", "none"),
+                readout=a.get("readout", "cross"), token_detach=a.get("token_detach", False)).cuda().eval()
+model.load_state_dict(state["model"])
+ds = D.build_datasets([f"megadepth:/data/egomatch_work/datasets/megadepth_1500/images/megadepth_test_1500:index=/data/egomatch_work/datasets/megadepth_1500/index:min_overlap=0.1"], (a["height"], a["width"]), None)[0]
+batches = [{k: v.cuda() for k, v in b.items()} for b in torch.utils.data.DataLoader(ds, batch_size=2, shuffle=False, num_workers=2)]
+for samples in (384, 4096, 16384):
+    model.solver_samples = samples
+    with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
+        model(**{k: batches[0][k] for k in ("image0", "image1")}, batches[0]["K0"], K_target=batches[0]["K1"], valid_a=batches[0]["valid0"], valid_b=batches[0]["valid1"])
+        torch.cuda.synchronize(); t = time.perf_counter()
+        for b in batches[:8]:
+            model(b["image0"], b["image1"], b["K0"], K_target=b["K1"], valid_a=b["valid0"], valid_b=b["valid1"])
+        torch.cuda.synchronize()
+    print(f"{samples:6d} sampled sets: {1000 * (time.perf_counter() - t) / 16:.0f} ms per pair (16 pairs)", flush=True)
+PY

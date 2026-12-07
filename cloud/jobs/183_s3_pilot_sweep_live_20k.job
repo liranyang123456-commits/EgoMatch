@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# 183_s3_pilot_sweep_live_20k: are the sweep head's descriptors the limit of the flow -- and do they improve once their
+# losses may train the 1/8 features?  S2's recipe detaches them (SWEEP_DETACH=all: through the 1/8 features and the token's
+# parallax range the sweep losses also reached the encoder, and the coarse matcher of the pilots learned worse).  From the
+# TRAINED S2 checkpoint of pass 20000 that reason no longer applies: this pilot is S2's recipe with SWEEP_DETACH=context
+# (the sweep losses train the 1/8 features and the local stem behind them; the coarse matcher's context map stays detached;
+# TOKEN_DETACH=1 stays), 500 updates, S2's data, no second pass.
+# Evidence (link-by-link diagnostic of pass 20000 and of pilot 181): with the exact pose the flow is still 15 px off
+# (median per pair) and the sweep picks the right hypothesis among 17 for only 66 % (own pose) / 78 % (exact pose) of the
+# reachable cells on MegaDepth (41 % / 52 % on ScanNet); the second pass of pilot 181 on these descriptors moved the median
+# only from 15.9 to 14.8 px.  Controls: S2's own checkpoints (pass 20000: 17.7 px, 0.665 / 0.722; pass 22000: job 183z).
+# Code = the S3 copy (identical to S2's while FINE_ALONG is unset).  Lane gpu2, after pilot 182; batch 12; ~70 min shared.
+set -uo pipefail
+S3=/data/coding/egomatch_s3
+source "${S3}/cloud/common.sh"
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+cd "${S3}"
+export MAX_BATCH=12 TARGET_EFF_BATCH=128 VAL_BATCHES=43 WORKERS=6 PREFETCH_FACTOR=2 KEEP_EVERY=125 CKPT_EVERY=125
+export STEPS=5500 SCHED_STEPS=100000 WARMUP=25 TEACHER=0 VAL_EVERY=50        # 5500 passes of 12 = 500 updates of 132 pairs
+export BONN_SEQUENCE=/nonexistent
+export READOUT=local MIN_SCALE=0.75 FLOW_MODE=argmax COARSE_MIN_MOTION=4 SWEEP_DETACH=context STRAIGHT_ROLL_MAX=15 ROLL_PROB=0.2 TOKEN_DETACH=1 COARSE_COLUMNS=supervised
+export INIT_FROM="${EGOMATCH_RUNS}/s2_local_fixed_512x640/checkpoint_step0020000.pt"
+export RUN_NAME=pilot_s3_sweep_live_20k
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+printf 'batch: 12\nbatch_fastest: 12\npeak_gib: 12.0\n' > "${EGOMATCH_RUNS}/${RUN_NAME}/batch_512x640_dinov2_b.yaml"   # no batch search next to S2
+bash "${S3}/cloud/11_train_decoupler.sh" "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME} (the same held-out pairs as S2; compare with S2's lines of passes 24000-25000)"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log" | cut -c1-420
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/s2_local_fixed_512x640/train.stdout.log" | tail -n 2 | cut -c1-420
+echo "=== link by link on the held-out benchmarks"
+python "${S3}/probes/chain_probe.py" "${EGOMATCH_RUNS}/${RUN_NAME}" 0 32 megadepth scannet

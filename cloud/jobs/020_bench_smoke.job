@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# 020_bench_smoke: every matcher and every arm on a few ScanNet-1500 pairs (two rolls) -- checks the harness
+# end to end before the long benchmark runs: no errors, sane matching accuracy and pose AUC per method.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+python tools/run_bench.py --bench scannet1500 --root "${EGOMATCH_DATA}/scannet_1500" --step 97 --max-pairs 16 --workers 8 \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma \
+    --arms raw warp_gt warp_rot bias_gt bias_n8 deroll_oracle deroll_n15 --roll 0 45 \
+    --out "${EGOMATCH_RESULTS}/bench/smoke_scannet"

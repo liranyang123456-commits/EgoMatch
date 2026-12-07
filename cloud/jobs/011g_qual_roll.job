@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# 011g_qual_roll: matches of a few pairs without and with the de-roll, drawn for the paper (tools/qualitative_roll.py on
+# the CPU, the GPU hidden; the checkpoint of S1 at step 20000, the one of the roll probe 116a).  Output:
+# results/figures/qualitative/<bench>_<index>_r<roll>_<method>_<arm>.png and qualitative.json.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+W="${EGOMATCH_WORKSPACE}"
+CKPT="${EGOMATCH_RUNS}/s1_epihdec_512x640/checkpoint_step0020000.pt"
+OUT="${EGOMATCH_RESULTS}/figures/qualitative"
+export CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=6 EGOMATCH_CPU_THREADS=6
+cd "${W}"
+run() {                                                        # $1 bench, $2 root, rest: the options
+    local bench="$1" root="$2"; shift 2
+    python -u "${EGOMATCH_DIR}/tools/qualitative_roll.py" --bench "${bench}" --root "${root}" "$@" \
+        --methods sp_lg eloftr --arms raw deroll_sift deroll_model deroll_oracle --epihdec "${CKPT}" --out "${OUT}" 2>&1 | tail -n 10
+}
+run megadepth1500 "${EGOMATCH_DATA}/megadepth_1500" --step 5 --pick 0 6 18 --roll 90
+run scannet1500   "${EGOMATCH_DATA}/scannet_1500"   --step 10 --pick 0 5 9 --roll 60
+run egodeform     "${EGOMATCH_DATA}/egodeform_stride16" --per-scene 3 --pick 0 4 8 --roll 135
+ls -la "${OUT}" | head -n 40

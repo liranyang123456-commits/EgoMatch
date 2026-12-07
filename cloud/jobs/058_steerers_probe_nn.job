@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# 058_steerers_probe_nn: the mutual-nearest-neighbour variant of the Steerers diagnostic (job 057) failed on a batched
+# tensor; it is repeated here for the first 15 ScanNet-1500 pairs next to the job's setting -- is the weak ScanNet result
+# of Steerers (pose AUC@5 14.9) the method or the max-similarity matcher?  CPU only.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+W="${EGOMATCH_WORKSPACE}"
+r="${W}/repos"
+PYX="${W}/venvs/steerers/bin/python"
+OUT="${EGOMATCH_RESULTS}/_steerers_probe"
+mkdir -p "${OUT}"
+bench=scannet1500
+dump="${EGOMATCH_RESULTS}/export/${bench}"
+for spec in "nn:EGOMATCH_STEERERS_MATCHER=nn" "nn2k:EGOMATCH_STEERERS_MATCHER=nn EGOMATCH_STEERERS_KEYPOINTS=2048"; do
+    name="${spec%%:*}"; setting="${spec#*:}"
+    out="${OUT}/${bench}_${name}.jsonl"
+    echo "=== ${bench} ${name} (${setting})  $(date '+%F %T')"
+    env CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=3 EGOMATCH_CPU_THREADS=3 EGOMATCH_REPOS="${r}" \
+        PYTHONPATH="${r}/rotation-steerers:${r}/rotation-steerers/DeDoDe" EGOMATCH_STEERERS_SETTING=c8 ${setting} \
+        "${PYX}" -u tools/external_match.py --dump "${dump}" --method steerers --device cpu \
+        --weights "${EGOMATCH_WEIGHTS}/steerers" --max-pairs 15 --out "${out}" 2>&1 | grep -v "Warning\|warn" | tail -n 2
+    python tools/bench_import.py --dump "${dump}" --matches "${out}" --run "${EGOMATCH_RESULTS}/bench/_steerers_probe/${bench}_${name}" --new 2>&1 | tail -n 2
+done
+echo "=== done  $(date '+%F %T')"

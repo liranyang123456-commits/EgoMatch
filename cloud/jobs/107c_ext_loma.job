@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# 107c_ext_loma: LoMa (ECCV 2026) on every benchmark, in its own virtual environment (job 011d_env_loma), after the jobs
+# 105-107b, whose exports it reuses (tools/bench_export.py -> tools/external_match.py -> tools/bench_import.py; the
+# records join the <bench>_ext runs).  LoMa-B (the LightGlue-sized model) and LoMa-R (trained with full rotation
+# augmentation) exactly as the README uses them: image files, 2048 keypoints, threshold 0.1.  DEVICE (default cuda)
+# names the device; EGOMATCH_CUDA_CAP_GB bounds the memory of this process.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+W="${EGOMATCH_WORKSPACE}"
+R="${EGOMATCH_REPOS}/LoMa"
+PY_MAIN="${W}/.venv/bin/python"
+PY_EXT="${W}/venvs/loma/bin/python"
+DEVICE="${DEVICE:-cuda}"
+export PYTHONPATH="${R}/src:${PYTHONPATH:-}"
+if [[ "${DEVICE}" == "cuda" ]]; then export EGOMATCH_CUDA_CAP_GB="${EGOMATCH_CUDA_CAP_GB:-4}"; else export CUDA_VISIBLE_DEVICES=""; fi
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}" EGOMATCH_CPU_THREADS="${EGOMATCH_CPU_THREADS:-8}"
+cd "${W}"
+[[ -s "${EGOMATCH_WEIGHTS}/loma/loma_R.pth" && -x "${PY_EXT}" ]] || { echo "LoMa environment / weights missing (job 011d)"; exit 1; }
+for bench in ${BENCHES:-scannet1500 megadepth1500 hpatches tum egodeform}; do
+    case "${bench}" in
+        scannet1500) root="${EGOMATCH_DATA}/scannet_1500"; extra=(--step "${STEP:-1}") ;;
+        megadepth1500) root="${EGOMATCH_DATA}/megadepth_1500"; extra=(--step "${STEP:-1}") ;;
+        hpatches) root="${EGOMATCH_DATA}/hpatches/extracted"; extra=(--split all --step "${STEP:-1}") ;;
+        tum) root="${EGOMATCH_DATA}/tum_rgbd"; extra=(--per-stride 50) ;;
+        egodeform) root="${EGOMATCH_DATA}/egodeform_stride16"; extra=() ;;      # held-out scenes, chained observed flow
+        7scenes) egomatch_wait_file "${EGOMATCH_DATA}/7scenes/.complete" 14400 || { echo "7-Scenes not complete: skipped"; continue; }; root="${EGOMATCH_DATA}/7scenes"; extra=(--per-scene 100) ;;
+        *) echo "unknown bench ${bench}" >&2; continue ;;
+    esac
+    dump="${EGOMATCH_RESULTS}/export/${bench}"
+    mkdir -p "${EGOMATCH_RESULTS}/export" "${EGOMATCH_RESULTS}/external"
+    [[ -s "${dump}/pairs.jsonl" ]] || {
+        echo "=== LoMa: ${bench}  export  $(date '+%F %T')"
+        "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_export.py" --bench "${bench}" --root "${root}" "${extra[@]}" --roll 0 --out "${dump}" || continue; }
+    for run in ${VARIANTS:-loma:loma_B.pt loma_r:loma_R.pth}; do
+        method="${run%%:*}"
+        echo "=== ${method}: ${bench}  match  $(date '+%F %T')"
+        "${PY_EXT}" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${dump}" --method "${method}" --device "${DEVICE}" \
+            --weights "${EGOMATCH_WEIGHTS}/loma/${run##*:}" --out "${EGOMATCH_RESULTS}/external/${bench}_${method}.jsonl" 2>&1 | stdbuf -oL grep -v "Warning\|warn" | tee "${EGOMATCH_RESULTS}/external/_logs/$(basename "${EGOMATCH_RESULTS}/external/${bench}_${method}.jsonl" .jsonl).match.log" | tail -n 3
+        echo "=== ${method}: ${bench}  evaluate  $(date '+%F %T')"
+        "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_import.py" --dump "${dump}" --matches "${EGOMATCH_RESULTS}/external/${bench}_${method}.jsonl" \
+            --run "${EGOMATCH_RESULTS}/bench/${bench}_ext" 2>&1 | tail -n 4
+    done
+done

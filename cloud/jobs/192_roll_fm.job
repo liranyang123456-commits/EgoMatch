@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# 192_roll_fm: the geometry foundation models under camera roll, on the rolled pairs of jobs 110-114 -- VGGT (CVPR 2025),
+# MASt3R and DUNE-MASt3R as raw matchers (their rows of the roll figure), and VGGT as the source of the ego-motion prior
+# (tools/external_match.py --geometry: relative pose, depth and confidence under <dump>/geometry/vggt/<roll>/), so that job
+# 193 can de-roll, warp and bias with a foundation model's geometry where EpiHDec's is used.  That is the alternative a
+# reviewer poses first -- "estimate the rotation with a foundation model and de-roll with it" -- and it has not been
+# measured under roll (two MegaDepth pairs of 2026-12-06: VGGT's roll error 1.6 and 6.7 degrees at 60 degrees; SuperPoint+
+# LightGlue 125 -> 0.3 and 90 -> 9.5 degrees of pose error after its de-roll).  The models run in their own environments
+# (venvs/vggt, venvs/mast3r); the matches are evaluated in the main one (tools/bench_import.py into the roll runs).
+#   VGGT with geometry: MegaDepth-1500, ScanNet-1500, EgoDeform, 7-Scenes   (4116 pairs and rolls at about 3 s next to
+#   S2: 3.4 h); MASt3R as a matcher on the four (3.4 h); DUNE-MASt3R on MegaDepth-1500, ScanNet-1500 and 7-Scenes (2.1 h).
+#   MASt3R as the decoupler was dropped on 2026-12-06 (VGGT is the stronger camera head; about 4.5 s a pair).
+# Light lane next to a training run: about 9 h; about 2.5 GB of geometry files.  Resumable.
+# The --geometry path was verified at 15:17 (two pairs per model; the prior runner reads the files).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+W="${EGOMATCH_WORKSPACE}"
+R="${W}/repos"
+PY_MAIN="${W}/.venv/bin/python"
+export PYTHONPATH="${EGOMATCH_DIR}${PYTHONPATH:+:${PYTHONPATH}}"
+export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2                              # the models are GPU-bound; S2's eight loaders keep the cores
+cd "${W}"
+mkdir -p "${EGOMATCH_RESULTS}/external/_logs"
+
+setup() {                                                     # $1 method -> PY_EXT, PP, WEIGHTS
+    local r="${W}/repos"
+    WEIGHTS=""; PP=""
+    case "$1" in
+        mast3r) PY_EXT="${W}/venvs/mast3r/bin/python"; PP="${r}/mast3r:${r}/mast3r/dust3r"
+                WEIGHTS="${EGOMATCH_WEIGHTS}/mast3r/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth" ;;
+        dune_mast3r) PY_EXT="${W}/venvs/mast3r/bin/python"; PP="${r}/mast3r:${r}/mast3r/dust3r"
+                WEIGHTS="${EGOMATCH_WEIGHTS}/mast3r/dunemast3r_cvpr25_vitbase.pth" ;;
+        vggt) PY_EXT="${W}/venvs/vggt/bin/python"; PP="${r}/vggt"; WEIGHTS="${EGOMATCH_WEIGHTS}/vggt" ;;
+        *) echo "unknown method $1" >&2; return 1 ;;
+    esac
+    [[ -x "${PY_EXT}" ]] || { echo "$1: no virtual environment ${PY_EXT}"; return 1; }
+}
+
+run_match() {                                                 # $1 roll run, $2 method, rest: arguments of the matcher
+    local run="$1" method="$2"; shift 2
+    local dump="${EGOMATCH_RESULTS}/export/${run}"
+    local out="${EGOMATCH_RESULTS}/external/${run}_${method}.jsonl"
+    [[ -s "${dump}/export_meta.json" ]] || { echo "no export of ${run}: skipped"; return 0; }
+    echo "=== ${method}: ${run}  match  $*  $(date '+%F %T')"
+    PYTHONPATH="${PP}" "${PY_EXT}" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${dump}" --method "${method}" \
+        --weights "${WEIGHTS}" "$@" --out "${out}" 2>&1 | stdbuf -oL grep -v "Warning\|warn" \
+        | tee "${EGOMATCH_RESULTS}/external/_logs/${run}_${method}.log" | tail -n 3
+    echo "=== ${method}: ${run}  evaluate  $(date '+%F %T')"
+    "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_import.py" --dump "${dump}" --matches "${out}" \
+        --run "${EGOMATCH_RESULTS}/bench/${run}" 2>&1 | tail -n 4
+    [[ -d "${dump}/geometry/${method}" ]] && echo "    geometry: $(find "${dump}/geometry/${method}" -name "*.npz" | wc -l) files, $(du -sh "${dump}/geometry/${method}" | cut -f1)"
+    df -h /data | tail -n 1 | awk '{print "    free on /data:", $4}'
+}
+
+setup vggt || exit 1
+for run in roll_md1500 roll_scannet1500 roll_egodeform roll_7scenes; do run_match "${run}" vggt --geometry; done
+setup mast3r || exit 1
+for run in roll_md1500 roll_scannet1500 roll_7scenes roll_egodeform; do run_match "${run}" mast3r; done
+setup dune_mast3r || exit 1
+for run in roll_md1500 roll_scannet1500 roll_7scenes; do run_match "${run}" dune_mast3r; done
+echo "=== done  $(date '+%F %T')"

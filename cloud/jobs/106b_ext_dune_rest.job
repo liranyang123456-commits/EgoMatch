@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# 106b_ext_dune_rest: the two benchmarks of DUNE-MASt3R (CVPR 2025) that job 106 lost on 2026-12-05: MegaDepth-1500 and
+# HPatches.  DUNE-MASt3R is reproduced in its own virtual environment (venvs/mast3r, torch 2.3.1) with the official
+# usage of its repository (README): 512-px long edge, dense descriptors, reciprocal nearest neighbours; the pairs of a
+# benchmark are exported at the working size (tools/bench_export.py), matched in the other environment
+# (tools/external_match.py) and evaluated here (tools/bench_import.py -> results/bench/<bench>_ext).  Same code path
+# as 105 with the DUNE backbone (image size 518, patch 14).  Light lane: fp32 ViT-L, about 4 GB, around 1-4 s per pair.
+# Why again: the MegaDepth process of 106 (04:57-07:15) and its HPatches process hung in torch.hub.load("naver/dune"):
+# that torch asks github.com whether the cached copy is current, without a timeout, and got no answer for hours (the
+# lane stood still).  tools/external_match.py now loads naver/dune from repos/dune (torch-hub directory weights/hub)
+# and gives every urlopen without a timeout 60 s (EGOMATCH_NET_TIMEOUT).  The ScanNet and TUM results of 106 are
+# complete and are not repeated.  The matcher's whole output goes to
+# results/external/_logs/<bench>_<method>.match.log (line by line), so a stall is visible while it happens.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+W="${EGOMATCH_WORKSPACE}"
+R="${W}/repos/mast3r"
+PY_MAIN="${W}/.venv/bin/python"
+PY_EXT="${W}/venvs/mast3r/bin/python"
+METHOD="${METHOD:-dune_mast3r}"
+CKPT="${CKPT:-${EGOMATCH_WEIGHTS}/mast3r/dunemast3r_cvpr25_vitbase.pth}"
+export PYTHONPATH="${R}:${R}/dust3r:${PYTHONPATH:-}"
+cd "${W}"
+for bench in ${BENCHES:-megadepth1500 hpatches}; do
+    case "${bench}" in
+        megadepth1500) root="${EGOMATCH_DATA}/megadepth_1500"; extra=(--step "${STEP:-1}") ;;
+        hpatches) root="${EGOMATCH_DATA}/hpatches/extracted"; extra=(--split all --step "${STEP:-1}") ;;
+        *) echo "unknown bench ${bench}" >&2; continue ;;
+    esac
+    dump="${EGOMATCH_RESULTS}/export/${bench}"
+    mkdir -p "${EGOMATCH_RESULTS}/external/_logs"
+    echo "=== ${METHOD}: ${bench}  export  $(date '+%F %T')"
+    "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_export.py" --bench "${bench}" --root "${root}" "${extra[@]}" --roll 0 --out "${dump}" || continue
+    echo "=== ${METHOD}: ${bench}  match  $(date '+%F %T')"
+    "${PY_EXT}" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${dump}" --method "${METHOD}" --weights "${CKPT}" \
+        --out "${EGOMATCH_RESULTS}/external/${bench}_${METHOD}.jsonl" 2>&1 | stdbuf -oL grep -v "Warning\|warn" \
+        | tee "${EGOMATCH_RESULTS}/external/_logs/${bench}_${METHOD}.match.log" | tail -n 3
+    echo "=== ${METHOD}: ${bench}  evaluate  $(date '+%F %T')"
+    "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_import.py" --dump "${dump}" --matches "${EGOMATCH_RESULTS}/external/${bench}_${METHOD}.jsonl" \
+        --run "${EGOMATCH_RESULTS}/bench/${bench}_ext"
+done

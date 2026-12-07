@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# 204_ext_roll_tum: the external matchers under camera roll on TUM -- the sixth benchmark's roll figure rows that
+# jobs 191/192 did not cover (they ran the five other roll sets; roll_tum was exported by job 198: the four held-out
+# sequences, 120 pairs, rolls 0/30/60/90/135/180, the export exists and is skipped).  Two rounds, as 191 and 192:
+# the light rotation-specific matchers and RoMa v2, then MASt3R and DUNE-MASt3R (their own venv, threads capped).
+# Runs next to S3: one model at a time, about 4-6 GB -- with S3 (57 GB) and the milestone probe of job 203 (~5 GB)
+# the card stays below the 74 GB brake.  About 2-3 h, lane gpu2.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
+echo "=== round 1: the rotation-specific matchers and RoMa v2  $(date '+%F %T')"
+BENCHES="tum" METHODS="steerers affsteer loma loma_r romav2" bash "${EGOMATCH_DIR}/cloud/jobs/117_roll_ext.job"
+echo "=== round 2: the foundation models  $(date '+%F %T')"
+BENCHES="tum" METHODS="mast3r dune_mast3r" bash "${EGOMATCH_DIR}/cloud/jobs/117_roll_ext.job"
+echo "=== done  $(date '+%F %T')"

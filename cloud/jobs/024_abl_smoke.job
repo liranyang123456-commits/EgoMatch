@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# 024_abl_smoke (rerun of 022 after the fixes the earlier smoke runs found): exercise the whole ablation pipeline before it runs unattended for days, and the EpiHDec inside the
+# benchmark (egomatch/bench/epihdec.py and the *_model arms): every ablation configuration trains 4 passes at
+# 256x320 with batch 4 and its checkpoint goes through the model-arm benchmark on a few ScanNet pairs; the newest S1
+# checkpoint gets the same benchmark first.  Light lane: a few GB, about 20 minutes.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+S="${EGOMATCH_RUNS}/s1_epihdec_512x640"
+ckpt="$(ls -1 "${S}"/checkpoint_step*.pt 2>/dev/null | sort | tail -n 1)"
+if [[ -n "${ckpt}" ]]; then
+    echo "=== S1 checkpoint ${ckpt} through the model-arm benchmark"
+    BENCHES="scannet1500" STEP=250 bash cloud/13_bench_decoupler.sh "${EGOMATCH_WORKSPACE}" "${ckpt}" "s1_smoke" || true
+fi
+smoke() {      # name, extra environment
+    local name="$1"; shift
+    echo "=== smoke ${name}  $(date '+%F %T')"
+    env "$@" STEPS=4 MAX_BATCH=4 TARGET_EFF_BATCH=4 RUN_NAME="smoke_${name}" HEIGHT=256 WIDTH=320 WORKERS=2 VAL_BATCHES=1 WARMUP=1 TEACHER=1 VAL_EVERY=2 CKPT_EVERY=2 \
+        BONN_SEQUENCE=/nonexistent bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}" 2>&1 | tail -n 4
+    local ckpt
+    ckpt="$(ls -1 "${EGOMATCH_RUNS}/smoke_${name}"/checkpoint_step*.pt 2>/dev/null | sort | tail -n 1)"
+    if [[ -z "${ckpt}" ]]; then echo "smoke ${name}: NO CHECKPOINT"; return; fi
+    BENCHES="scannet1500" STEP=250 bash cloud/13_bench_decoupler.sh "${EGOMATCH_WORKSPACE}" "${ckpt}" "smoke_${name}" 2>&1 | tail -n 24
+    rm -rf "${EGOMATCH_RUNS}/smoke_${name}"
+}
+smoke base
+smoke vit_s ARCH=dinov2_s
+smoke no_vit ARCH=none
+smoke frozen UNFREEZE=0
+smoke rays8 RAY_BINS=8
+smoke rays32 RAY_BINS=32
+smoke no_roll ROLL_PROB=0
+smoke vit_l ARCH=dinov2_l EGOMATCH_WEIGHTS_DIR="${EGOMATCH_WORKSPACE}/weights/dinov2_vitl14"
+python tools/decoupler_table.py "${EGOMATCH_RESULTS}/decoupler" --runs s1_smoke smoke_base smoke_vit_s smoke_no_vit smoke_frozen smoke_rays8 smoke_rays32 smoke_no_roll smoke_vit_l || true
+echo "=== smoke done $(date '+%F %T')"

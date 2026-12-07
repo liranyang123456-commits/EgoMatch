@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# 111_roll_scannet: camera-roll stress on ScanNet-1500 (every 10th pair = 150, 480x640): image 1 rolled in place by
+# 0..180 degrees about the principal point; arms raw, de-roll with the SIFT bootstrap, exact de-roll (oracle).  The
+# noisy de-rolls (5 / 15 degree error) are measured on MegaDepth and EgoDeform (jobs 110 / 114), which carry them.
+# Every arm re-runs the nine matchers: about 3.3 s per pair and arm next to S1, i.e. about 2.5 h.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+python tools/run_bench.py --bench scannet1500 --root "${EGOMATCH_DATA}/scannet_1500" --step 10 \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma --roma-variant indoor \
+    --arms raw deroll_sift deroll_oracle --roll 0 30 60 90 135 180 \
+    --out "${EGOMATCH_RESULTS}/bench/roll_scannet1500"

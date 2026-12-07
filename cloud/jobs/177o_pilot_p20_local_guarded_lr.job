@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# 177o_pilot_p20_local_guarded_lr: the pilot p19 (local read-out; coarse loss on cells whose true target lies >= 4 cells
+# from both the query's own cell and the pixel of B that shows the same point of the original image; camera view augmentation;
+# per-pair losses; row maximum as the read-off; sweep detached; matching and geometry only on pairs without a large roll,
+# ROLL_PROB=0.2; the geometry token's heads no longer train the encoder; the column softmax among the supervised cells only)
+# with the learning rate of the new modules at 5e-5 instead of 2e-4 (the fine-tuned ViT blocks stay at 2e-5).
+# Why (2026-12-06 00:43): every pilot of the local read-out peaks at its first validation, pass 100, while the learning
+# rate is still warming up (half of 2e-4), and loses accuracy once it reaches 2e-4 -- p15 0.365 -> 0.346 -> ... -> 0.233,
+# p18 0.365 -> 0.269 by pass 200 -- while the coarse loss on its moving cells keeps creeping down: Adam moves every weight
+# by up to the learning rate per step, i.e. a convolution weight of size 0.06 by its own size within 300 steps.
+# Budget: 1000 passes = 500 updates (about 25 min alone), validation of 8 x 64 held-out pairs every 50 passes.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=250 CKPT_EVERY=100
+export STEPS=1000 SCHED_STEPS=100000 WARMUP=100 TEACHER=150 VAL_EVERY=50
+export BONN_SEQUENCE=/nonexistent
+export READOUT=local MIN_SCALE=0.75 FLOW_MODE=argmax COARSE_MIN_MOTION=4 SWEEP_DETACH=all STRAIGHT_ROLL_MAX=15 ROLL_PROB=0.2 TOKEN_DETACH=1 COARSE_COLUMNS=supervised LR_NEW=5e-5
+export RUN_NAME=pilot_p20_local_guarded_lr
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME}"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log" | awk '{printf "%s %s | coarse16 %s | rot %s dir %s roll %s epe %s | ray %s gate %s\n", $2, $3, $23, $4, $7, $10, $13, $17, $15}'

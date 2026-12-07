@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# 175_pilot_p5_detach_argmax_lrnew: pilot run, recipe P5 = the two most promising switches together:
+#   --sweep-detach all (P1: the sweep head's losses no longer reach the coarse matcher),
+#   --flow-mode argmax  (P2: the solvers are fed the row maximum of the similarity, not its mean = the image centre),
+#   --lr-new 1e-3       (P3: tenfold learning rate of the new modules; the ViT blocks stay at 2e-5).
+# CPU overfit tests of 2026-12-05 (2 pairs, 40 steps, from checkpoint 14000, total loss): detach-all 84 % within 16 px,
+# detach-all + lr-new 97 %, without the cut 27 % (lr 2e-4) / 0.3 % (lr 1e-3).
+# See 170_pilot_p0_base.job for the diagnosis and the common budget.
+# Memory: ~57 GiB like the main run -> it fits only once S1 is stopped; then it goes to the training lane
+# (queue lane gpu, normal priority):  bash cloud/queue.sh /data/egomatch_work add gpu 175_pilot_p5_detach_argmax_lrnew 'bash cloud/jobs/175_pilot_p5_detach_argmax_lrnew.job'
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=500 CKPT_EVERY=250
+export STEPS=1500 SCHED_STEPS=100000 WARMUP=100 TEACHER=150 VAL_EVERY=125
+export BONN_SEQUENCE=/nonexistent
+export SWEEP_DETACH=all FLOW_MODE=argmax LR_NEW=1e-3
+export RUN_NAME=pilot_p5_detach_argmax_lrnew
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME}"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log"

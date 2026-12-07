@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# 190_s3_stage2: S3 = stage 2 of the main model -- S2's final checkpoint trained further with real indoor data.  Recipe and
+# architecture stay those of S2 (cloud/recipe.sh); the data adds 13 handheld indoor TUM sequences of stage "tum_more"
+# (TUM_EXTRA=1: the 13 static TUM sequences other than the five of the TUM benchmark, at weight 0.015 each, about 27 % of
+# the samples; freiburg1_desk, a benchmark sequence that stage 1 trains on, was taken out of the list on 2026-12-06); the
+# ScanNet training scenes join in a further stage when the user's ToS script arrives.  Budget: 40,000 passes = 2.56 M
+# pairs (about 14.5 h alone),
+# learning rate 5e-5 (a quarter of stage 1's peak, a tenth on the fine-tuned ViT blocks), 500 updates of warm-up, cosine
+# decay to zero; validation of 8 x 64 held-out pairs every 500 updates, checkpoints every 500 passes, milestones every
+# 20,000 passes -- as S2.
+# Why (2026-12-06): S2's held-out ScanNet numbers are flat (coarse accuracy 0.34, rotation 19-21 deg from pass 12000 on)
+# while MegaDepth reaches 0.95 and 2.8 deg; pilot 182 (S2 pass 20000 + these sequences, 500 updates) took ScanNet to
+# 0.48 / 15 deg with MegaDepth unchanged.  The structural pilots of the same day moved nothing (the second pass of the
+# sweep head: about 1 px; the sweep losses training the 1/8 features; polishing the pose; 16 384 sampled sets behind the
+# pose solver), so S3 changes the data only.
+# It waits in the GPU lane for stage 1's checkpoint and starts by itself.  Code = the S3 copy
+# /data/coding/egomatch_s3 (S2's code while FINE_ALONG is unset).
+# Stage 1 stops at pass 29,000 (2026-12-06 17:25, the user's decision "if going on has no point, stop it"): S2's
+# held-out validation had not moved since pass 9000 (MegaDepth coarse 0.943 -> 0.956 and rotation 4.0 -> 2.6 deg, ScanNet
+# 0.37 -> 0.34 and 21 -> 21 deg, flow 52 -> 48 px), the remaining 71,000 passes of its cosine schedule would mostly run
+# at a learning rate above 1e-4, and the annealing that usually pays off at the end of a schedule is what this stage does
+# itself (40,000 passes from 5e-5 to zero, with more indoor data).  Pass 29,000 is the last checkpoint written when the
+# decision was made (and MegaDepth's best point of the validation); its file is copied to stage1_final_step29000.pt,
+# so S2 can be resumed from there if ever wanted.
+set -uo pipefail
+S3=/data/coding/egomatch_s3
+source "${S3}/cloud/common.sh"
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+S2_FINAL="${EGOMATCH_RUNS}/s2_local_fixed_512x640/stage1_final_step29000.pt"
+egomatch_wait_file "${S2_FINAL}" 259200 || { echo "stage 1's checkpoint did not appear within 3 days: not started"; exit 0; }
+sleep 30                                                            # torch.save may still be writing it
+cd "${S3}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 VAL_EVERY=500 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=20000 CKPT_EVERY=500
+export STEPS=40000 WARMUP=500 TEACHER=0 LR=5e-5
+export BONN_SEQUENCE=/nonexistent TUM_EXTRA=1
+export READOUT=local MIN_SCALE=0.75 FLOW_MODE=argmax COARSE_MIN_MOTION=4 SWEEP_DETACH=all STRAIGHT_ROLL_MAX=15 ROLL_PROB=0.2 TOKEN_DETACH=1 COARSE_COLUMNS=supervised
+export INIT_FROM="${S2_FINAL}"
+export RUN_NAME=s3_indoor_512x640
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s2_local_fixed_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"   # S2's batch: no search
+bash "${S3}/cloud/11_train_decoupler.sh" "${EGOMATCH_WORKSPACE}"

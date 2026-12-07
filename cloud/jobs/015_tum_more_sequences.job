@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# 015_tum_more_sequences: thirteen more handheld indoor TUM RGB-D sequences as TRAINING data (stage "tum_more" of
+# cloud/01_download_data.sh, about 12 GB).  Why: with one desk sequence as the only real indoor training source, S2 does
+# not carry to ScanNet (pass 18000: roll error 3 deg on MegaDepth, 19-21 deg on ScanNet; coarse accuracy 0.95 against
+# 0.34), and the ScanNet training scenes wait for the user's ToS.  Nothing trains on these sequences until
+# cloud/common.sh offers them (S3).  The benchmark sequences freiburg2_desk and freiburg3_walking_* are not among them.
+# CPU lane.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+STAGES="tum_more" bash cloud/01_download_data.sh "${EGOMATCH_DATA}"
+df -h "${EGOMATCH_DATA}" | tail -n 1

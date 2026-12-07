@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# 169_raw_match_probe: coarse matching on appearance alone, before anything is learned (probes/raw_match_probe.py): the
+# row-argmax of a cosine similarity x 10 on the 1/16 grid of the held-out MegaDepth-1500 / ScanNet-1500 pairs, for the
+# frozen DINOv2 tokens, the local stem, the fused encoder features and the coarse matcher at init, and for the stopped
+# first run's checkpoint 40,000.  It answers whether the matcher starts from nothing (a flat similarity, 1 % of the cells
+# within 16 px) and whether an appearance term would give it a start.  Light lane, capped at 4 GB, about 2 minutes.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_CUDA_CAP_GB=4 OMP_NUM_THREADS=4 EGOMATCH_CPU_THREADS=4
+egomatch_eval_specs "${EGOMATCH_WORKSPACE}/datasets" check
+[[ ${#EGOMATCH_EVAL[@]} -gt 0 ]] || { echo "no held-out sources"; exit 1; }
+PAIRS="${PAIRS:-48}"
+for ckpt in init "${EGOMATCH_RUNS}/_stopped_2026-12-05_s1_v1/checkpoint_step0040000.pt"; do
+    extra=()
+    [[ "${ckpt}" != init ]] && extra=(--ckpt "${ckpt}")
+    python probes/raw_match_probe.py --data "${EGOMATCH_EVAL[@]}" --weights-dir "${EGOMATCH_WEIGHTS_DIR:-${EGOMATCH_WORKSPACE}/weights/dinov2_vitb14}" \
+        --pairs "${PAIRS}" "${extra[@]}" 2>&1 | grep -v -E "Warning|warn" | tail -n 12
+done

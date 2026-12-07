@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# 013c_roll_export: export the rolled pairs of the roll-study runs now, on the CPU only, so that the CPU matcher (013b:
+# OmniGlue) need not wait for job 117, which waits for the end of S1.  bench_export.py writes every file under a temporary
+# name and renames it, so 117 / 149 find complete files later and skip the export (export_meta.json present).
+# The pair selection is the one of the roll-study jobs 110-114 / 117:  roll_md1500 (300 pairs), roll_scannet1500 (150),
+# roll_hpatches (116), roll_7scenes (only when its download is complete), roll_egodeform (300); rolls 0 30 60 90 135 180.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+D="${EGOMATCH_DATA}"
+R="${EGOMATCH_RESULTS}/export"
+export_run() {                                                # $1 bench, $2 root, $3 run, rest: the pair selection
+    local bench="$1" root="$2" run="$3"; shift 3
+    if [[ -s "${R}/${run}/export_meta.json" ]]; then echo "=== ${run}: already exported"; return; fi
+    echo "=== export ${run}  $(date '+%F %T')"
+    python tools/bench_export.py --bench "${bench}" --root "${root}" "$@" --roll 0 30 60 90 135 180 --workers 4 \
+        --out "${R}/${run}" || echo "=== ${run}: export FAILED"
+}
+export_run megadepth1500 "${D}/megadepth_1500"    roll_md1500      --step 5
+export_run scannet1500  "${D}/scannet_1500"       roll_scannet1500 --step 10
+export_run hpatches     "${D}/hpatches/extracted" roll_hpatches    --split all --step 5
+if [[ -f "${D}/7scenes/.complete" ]]; then
+    export_run 7scenes "${D}/7scenes"             roll_7scenes     --per-scene 10
+else
+    echo "7-Scenes not complete: its export stays with job 117"
+fi
+export_run egodeform   "${D}/egodeform_stride16"  roll_egodeform   --per-scene 3
+echo "=== sizes  $(date '+%F %T')"
+du -sh "${R}"/roll_* 2>/dev/null
+df -h /data | tail -n 1

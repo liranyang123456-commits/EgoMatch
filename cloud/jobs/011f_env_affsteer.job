@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# 011f_env_affsteer: Affine steerers (ECCV 2024, Bokman et al.; github.com/georg-bn/affine-steerers, MIT) in their own
+# virtual environment (venvs/affsteer: torch 2.2 / torchvision 0.17 as the main environment, einops, Pillow, OpenCV; the
+# repository is put on PYTHONPATH, nothing of it is installed).  Weights: the nine files of the release "weights" and the
+# DINOv2-L backbone of the G descriptor in weights/affsteer.  Ends with one pair on the CPU for both descriptors and an
+# eight-pair run through tools/external_match.py on a few ScanNet-1500 pairs, evaluated with both keypoint conventions.
+# The GPU memory under the cap of the light lane is measured by the benchmark job itself.
+# 2026-12-05 16:52, first run: the venv, the clone and the ten weights were made, but the smoke tests raised -- the CPU
+# lane sees the GPU and DeDoDe's keypoint sampler binds to the GPU it sees at import time -- so the job now hides it.
+# Second run (17:03): the steerer file was saved from CUDA tensors (the wrapper now maps it to the CPU).  Third run
+# (17:12): the G descriptor needs a multiple of the DINOv2 patch of 14 -- the wrapper now gives both images the 784 x 784
+# canvas of the README.  Since then the job fails, and does not release the benchmark job, when a pair has an error.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+export CUDA_VISIBLE_DEVICES=""                   # CPU job: DeDoDe's keypoint sampler binds to the GPU it sees at import time
+W="${EGOMATCH_WORKSPACE}"
+V="${W}/venvs/affsteer"
+R="${EGOMATCH_REPOS}/affine-steerers"
+D="${EGOMATCH_WEIGHTS}/affsteer"
+export PIP_INDEX="${PIP_INDEX:-https://repo.huaweicloud.com/repository/pypi/simple}"
+export PIP_CACHE_DIR="${W}/.pip_cache" EGOMATCH_PIP_WHEELS="${W}/.pip_wheels"
+[[ -d "${V}" && ! -x "${V}/bin/pip" ]] && rm -rf "${V}"       # a venv without pip is no venv (python has no ensurepip)
+[[ -x "${V}/bin/pip" ]] || egomatch_make_venv "${V}" python3
+"${V}/bin/pip" install "torch==2.2.0+cu121" "torchvision==0.17.0+cu121" --index-url https://download.pytorch.org/whl/cu121 2>&1 | tail -n 3
+"${V}/bin/pip" install "numpy<2" einops opencv-python-headless Pillow 2>&1 | tail -n 3
+
+[[ -d "${R}/affine_steerers" ]] || timeout 900 git clone -q --depth 1 https://ghfast.top/https://github.com/georg-bn/affine-steerers "${R}" \
+    || { echo "clone failed"; exit 1; }
+git -C "${R}" log -n 1 --format='affine-steerers %H %cd'
+
+fetch() {                                                     # $1 url, $2 file: repeat until the size is the announced one
+    local want have n=0 status
+    mkdir -p "$(dirname "$2")"
+    want="$(curl -sIL -m 60 "$1" | tr -d '\r' | awk 'tolower($1) == "content-length:" {n = $2} END {print n}')"
+    while true; do
+        have="$(stat -c %s "$2" 2>/dev/null || echo 0)"
+        if [[ -z "${want}" ]]; then
+            [[ ${n} -gt 0 && ${status:-1} -eq 0 && "${have}" -gt 1000000 ]] && return 0    # no length announced: a finished download
+        elif [[ "${have}" == "${want}" ]]; then
+            return 0
+        fi
+        curl -fsSL -C - --connect-timeout 20 --max-time 1800 -o "$2" "$1"; status=$?
+        n=$(( n + 1 )); (( n >= 40 )) && { echo "download failed: $1"; return 1; }
+    done
+}
+mkdir -p "${D}"
+G=https://ghfast.top/https://github.com/georg-bn/affine-steerers/releases/download/weights
+for f in dedode_detector_C4.pth descriptor_aff_equi_B.pth descriptor_aff_equi_G.pth steerer_aff_equi_B.pth \
+         steerer_aff_equi_G.pth descriptor_aff_steer_B.pth descriptor_aff_steer_G.pth steerer_aff_steer_B.pth \
+         steerer_aff_steer_G.pth; do
+    fetch "${G}/${f}" "${D}/${f}" || exit 1
+done
+L="${EGOMATCH_WEIGHTS}/dinov2_vitl14/dinov2_vitl14_pretrain.pth"                       # the backbone: a local copy if there is one
+if [[ -s "${L}" ]]; then
+    cp -n "${L}" "${D}/dinov2_vitl14_pretrain.pth"
+else
+    fetch "https://dl.fbaipublicfiles.com/dinov2/dinov2_vitl14/dinov2_vitl14_pretrain.pth" "${D}/dinov2_vitl14_pretrain.pth" \
+        || echo "DINOv2-L backbone: download failed (the G descriptor cannot be used, the B one can)"
+fi
+ls -la "${D}"
+
+export OMP_NUM_THREADS=8 EGOMATCH_CPU_THREADS=8
+export PYTHONPATH="${R}:${PYTHONPATH:-}"
+cd "${W}"
+"${V}/bin/python" -u - <<'PY'
+import sys, time
+import cv2, numpy as np, torch
+sys.path.insert(0, "/data/coding/egomatch/tools")
+import external_match as E
+print("torch", torch.__version__, "threads", torch.get_num_threads(), "cuda visible", torch.cuda.is_available(), flush=True)
+base = "/data/egomatch_work/datasets/scannet_1500/images/scannet_test_1500/scene0707_00/color/"
+a = cv2.cvtColor(cv2.imread(base + "15.jpg"), cv2.COLOR_BGR2RGB)
+b = cv2.cvtColor(cv2.imread(base + "585.jpg"), cv2.COLOR_BGR2RGB)
+img0 = cv2.resize(a, (640, 480), interpolation=cv2.INTER_AREA); img1 = cv2.resize(b, (640, 480), interpolation=cv2.INTER_AREA)
+for variant in ("equi_B", "equi_G"):
+    try:
+        model = E.AffSteerers(variant=variant, device="cpu")
+        k0, k1, ms = model.match(img0, img0)                    # the same image: every match must be the point itself
+        same = float(np.abs(k0 - k1).max()) if len(k0) else float("nan")
+        k0, k1, ms = model.match(img0, img1); k0, k1, ms = model.match(img0, img1)
+        print(f"cpu {variant}: same image {len(k0)} self matches, largest offset {same:.2f} px; pair: {len(k0)} matches, {ms:.0f} ms, "
+              f"k0[:2] {np.round(k0[:2], 2).tolist()}, k1[:2] {np.round(k1[:2], 2).tolist()}", flush=True)
+    except Exception:
+        import traceback; traceback.print_exc()
+PY
+DUMP="${EGOMATCH_RESULTS}/export/_smoke_scannet"
+rm -rf "${DUMP}"
+"${W}/.venv/bin/python" "${EGOMATCH_DIR}/tools/bench_export.py" --bench scannet1500 --root "${EGOMATCH_DATA}/scannet_1500" --step 100 \
+    --roll 0 --out "${DUMP}" 2>&1 | tail -n 2
+mkdir -p "${EGOMATCH_RESULTS}/external" "${EGOMATCH_RESULTS}/bench"
+fail=0
+for method in affsteer_b affsteer; do
+    rm -rf "${EGOMATCH_RESULTS}/bench/_smoke_${method}"
+    for shift in 0.5 0.0; do
+        out="${EGOMATCH_RESULTS}/external/_smoke_${method}_${shift}.jsonl"
+        rm -f "${out}"
+        EGOMATCH_STEERERS_SHIFT="${shift}" "${V}/bin/python" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${DUMP}" --method "${method}" \
+            --device cpu --max-pairs 8 --name "${method}_s${shift}" --out "${out}" 2>&1 | tail -n 3
+        if grep -q '"error"' "${out}" 2>/dev/null; then
+            echo "${method}, shift ${shift}: $(grep -c '"error"' "${out}") of $(wc -l < "${out}") pairs with an error -- the first: $(grep -m 1 '"error"' "${out}" | cut -c1-240)"
+            fail=1
+        fi
+        "${W}/.venv/bin/python" "${EGOMATCH_DIR}/tools/bench_import.py" --dump "${DUMP}" --matches "${out}" \
+            --run "${EGOMATCH_RESULTS}/bench/_smoke_${method}" 2>&1 | tail -n 4
+    done
+done
+(( fail == 0 )) || { echo "smoke test FAILED: the benchmark job is not released"; rm -f "${V}/.ready"; exit 1; }
+touch "${V}/.ready"                                                     # the benchmark jobs wait for this file

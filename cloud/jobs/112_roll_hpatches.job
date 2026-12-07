@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# 112_roll_hpatches: camera-roll stress on HPatches (every 5th pair = 116, one per sequence, 544x720), measured by
+# homography accuracy; image 1 rolled in place by 0..180 degrees; arms raw, de-roll with the SIFT bootstrap, exact
+# de-roll (oracle) -- the noisy de-rolls are measured on MegaDepth and EgoDeform (jobs 110 / 114).  About 2 h.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+python tools/run_bench.py --bench hpatches --root "${EGOMATCH_DATA}/hpatches/extracted" --split all --step 5 \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma --roma-variant outdoor \
+    --arms raw deroll_sift deroll_oracle --roll 0 30 60 90 135 180 \
+    --out "${EGOMATCH_RESULTS}/bench/roll_hpatches"

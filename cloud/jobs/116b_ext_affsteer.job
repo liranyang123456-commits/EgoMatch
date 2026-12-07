@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# 116b_ext_affsteer: Affine steerers (ECCV 2024) on every benchmark, in its own virtual environment (job 011f_env_affsteer),
+# reusing the exports of the jobs 105-108 (tools/bench_export.py -> tools/external_match.py -> tools/bench_import.py; the
+# records join the <bench>_ext runs under the method name affsteer).  Setting: DeDoDe-L detector (C4), AffEqui-G
+# descriptor (VGG and DINOv2-L) with its affine steerer, the max-similarity matcher of the repository over the eight
+# prototype turns, 10 000 keypoints per image (the README).  METHOD=affsteer_b is the descriptor on VGG alone.
+# DEVICE (default cuda) names the device; EGOMATCH_CUDA_CAP_GB bounds the memory of this process.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+W="${EGOMATCH_WORKSPACE}"
+R="${EGOMATCH_REPOS}/affine-steerers"
+PY_MAIN="${W}/.venv/bin/python"
+PY_EXT="${W}/venvs/affsteer/bin/python"
+METHOD="${METHOD:-affsteer}"
+DEVICE="${DEVICE:-cuda}"
+export PYTHONPATH="${R}:${PYTHONPATH:-}"
+if [[ "${DEVICE}" == "cuda" ]]; then export EGOMATCH_CUDA_CAP_GB="${EGOMATCH_CUDA_CAP_GB:-4}"; else export CUDA_VISIBLE_DEVICES=""; fi
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}" EGOMATCH_CPU_THREADS="${EGOMATCH_CPU_THREADS:-4}"
+cd "${W}"
+egomatch_wait_file "${W}/venvs/affsteer/.ready" 21600 || { echo "affine-steerers environment missing (job 011f)"; exit 1; }
+[[ "${METHOD}" == "affsteer_b" || -s "${EGOMATCH_WEIGHTS}/affsteer/dinov2_vitl14_pretrain.pth" ]] \
+    || { echo "the DINOv2-L backbone is missing: the G descriptor cannot run (METHOD=affsteer_b can)"; exit 1; }
+# eight pairs first: the G descriptor could not be checked on the CPU (its DINOv2 runs in fp16, which the CPU's
+# LayerNorm lacks), so its first run is watched here -- an error or the memory cap ends the job before the benchmarks.
+SMOKE="${EGOMATCH_RESULTS}/external/_smoke_gpu_${METHOD}.jsonl"
+rm -f "${SMOKE}"
+"${PY_EXT}" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${EGOMATCH_RESULTS}/export/scannet1500" --method "${METHOD}" \
+    --device "${DEVICE}" --max-pairs 8 --name "${METHOD}_smoke" --out "${SMOKE}" 2>&1 | grep -v "Warning\|warn" | tail -n 3
+if grep -q '"error"' "${SMOKE}" 2>/dev/null; then
+    echo "${METHOD}: $(grep -c '"error"' "${SMOKE}") of 8 pairs with an error -- the first: $(grep -m 1 '"error"' "${SMOKE}" | cut -c1-300)"
+    exit 1
+fi
+for bench in ${BENCHES:-scannet1500 megadepth1500 hpatches tum egodeform 7scenes}; do
+    case "${bench}" in
+        scannet1500) root="${EGOMATCH_DATA}/scannet_1500"; extra=(--step "${STEP:-1}") ;;
+        megadepth1500) root="${EGOMATCH_DATA}/megadepth_1500"; extra=(--step "${STEP:-1}") ;;
+        hpatches) root="${EGOMATCH_DATA}/hpatches/extracted"; extra=(--split all --step "${STEP:-1}") ;;
+        tum) root="${EGOMATCH_DATA}/tum_rgbd"; extra=(--per-stride 50) ;;
+        egodeform) root="${EGOMATCH_DATA}/egodeform_stride16"; extra=() ;;      # held-out scenes, chained observed flow
+        7scenes) egomatch_wait_file "${EGOMATCH_DATA}/7scenes/.complete" 14400 || { echo "7-Scenes not complete: skipped"; continue; }; root="${EGOMATCH_DATA}/7scenes"; extra=(--per-scene 100) ;;
+        *) echo "unknown bench ${bench}" >&2; continue ;;
+    esac
+    dump="${EGOMATCH_RESULTS}/export/${bench}"
+    mkdir -p "${EGOMATCH_RESULTS}/export" "${EGOMATCH_RESULTS}/external"
+    [[ -s "${dump}/pairs.jsonl" ]] || {
+        echo "=== ${METHOD}: ${bench}  export  $(date '+%F %T')"
+        "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_export.py" --bench "${bench}" --root "${root}" "${extra[@]}" --roll 0 --out "${dump}" || continue; }
+    echo "=== ${METHOD}: ${bench}  match  $(date '+%F %T')"
+    "${PY_EXT}" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${dump}" --method "${METHOD}" --device "${DEVICE}" \
+        --out "${EGOMATCH_RESULTS}/external/${bench}_${METHOD}.jsonl" 2>&1 | stdbuf -oL grep -v "Warning\|warn" | tee "${EGOMATCH_RESULTS}/external/_logs/$(basename "${EGOMATCH_RESULTS}/external/${bench}_${METHOD}.jsonl" .jsonl).match.log" | tail -n 3
+    echo "=== ${METHOD}: ${bench}  evaluate  $(date '+%F %T')"
+    "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_import.py" --dump "${dump}" --matches "${EGOMATCH_RESULTS}/external/${bench}_${METHOD}.jsonl" \
+        --run "${EGOMATCH_RESULTS}/bench/${bench}_ext" 2>&1 | tail -n 4
+done

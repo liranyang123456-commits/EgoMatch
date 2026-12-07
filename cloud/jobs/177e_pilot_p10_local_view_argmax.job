@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# 177e_pilot_p10_local_view_argmax: the pilot of the local read-out (READOUT=local: descriptors of a convolution head, no
+# attention, no position) with the camera view augmentation (MIN_SCALE=0.75), per-pair losses (default) and the row maximum
+# as the matcher's read-off (FLOW_MODE=argmax: the soft-argmax of a flat similarity points to the image centre).  Why
+# (pilots p0-p9, 2026-12-05): every matcher whose tokens see more than their neighbourhood lowered the matching loss with
+# where targets usually lie instead of matching content -- coarse accuracy 0.21 -> 0.02-0.06 within 50-150 updates, with
+# the sweep detached (p1), with the similarity read off within each image (p6), with the view augmentation (p7) and with
+# per-pair losses (p9) alike.  A local head has nothing but content.
+# Budget: 1000 passes = 500 updates (about 25 min alone), validation of 8 x 64 held-out pairs every 50 updates.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=250 CKPT_EVERY=100
+export STEPS=1000 SCHED_STEPS=100000 WARMUP=100 TEACHER=150 VAL_EVERY=50
+export BONN_SEQUENCE=/nonexistent
+export READOUT=local MIN_SCALE=0.75 FLOW_MODE=argmax
+export RUN_NAME=pilot_p10_local_view_argmax
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME}"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log" | awk '{printf "%s %s | coarse16 %s | rot %s dir %s roll %s epe %s | ray %s gate %s\n", $2, $3, $23, $4, $7, $10, $13, $17, $15}'

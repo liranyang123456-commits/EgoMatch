@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# 113_roll_7scenes: 7-Scenes (held-out indoor domain, KinectFusion pose + depth; job 010_seven_scenes), camera-roll
+# stress 0-180 deg: 10 pairs per scene (70), image 1 rolled in place; arms raw, de-roll with the SIFT bootstrap, exact
+# de-roll (oracle).  About 1.3 h next to S1.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+egomatch_wait_file "${EGOMATCH_DATA}/7scenes/.complete" 43200 || { echo "7-Scenes not complete after 12 h"; exit 0; }   # jobs 010 / 011_seven_scenes_done
+python tools/run_bench.py --bench 7scenes --root "${EGOMATCH_DATA}/7scenes" --per-scene 10 \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma --roma-variant indoor \
+    --arms raw deroll_sift deroll_oracle --roll 0 30 60 90 135 180 \
+    --out "${EGOMATCH_RESULTS}/bench/roll_7scenes"

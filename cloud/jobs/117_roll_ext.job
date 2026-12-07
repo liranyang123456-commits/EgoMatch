@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# 117_roll_ext: the external matchers under camera roll, on the pairs and rolls of the jobs 110-114 (image 1 rolled in
+# place by 0 / 30 / 60 / 90 / 135 / 180 degrees; MegaDepth every 5th pair, ScanNet every 10th, HPatches every 5th
+# sequence, 7-Scenes 10 pairs per scene, EgoDeform 3 pairs per scene and version).  The rolled pairs are exported once
+# per DUMP_SUFFIX (tools/bench_export.py) and every method of METHODS runs in its own environment
+# (tools/external_match.py -> tools/bench_import.py into the runs of 110-114, where tools/bench_report.py sees them as
+# more methods of the roll figure).  Default: the rotation-specific matchers Steerers, LoMa-B, LoMa-R and RoMa v2.
+#   aux lane, OmniGlue on the CPU while the light lane matches on the GPU:
+#     METHODS=omniglue WAIT_DUMP=57600 bash cloud/jobs/117_roll_ext.job      (waits for the exports of the light lane)
+#   the slow foundation models afterwards:   METHODS="mast3r dune_mast3r" bash cloud/jobs/117_roll_ext.job
+#   smoke test:  BENCHES=egodeform ROLLS="90" METHODS="steerers" DUMP_SUFFIX=_smoke RUN_SUFFIX=_smoke bash cloud/jobs/117_roll_ext.job
+# Each pair and method costs its matcher time under S1: about 1 s for Steerers / LoMa, 1.5 s for RoMa v2, 2.6 s for
+# MASt3R / DUNE-MASt3R, 3.5 s for OmniGlue (CPU).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+W="${EGOMATCH_WORKSPACE}"
+PY_MAIN="${W}/.venv/bin/python"
+ROLLS="${ROLLS:-0 30 60 90 135 180}"
+SUFFIX="${DUMP_SUFFIX:-}"
+RUN_SUFFIX="${RUN_SUFFIX:-}"                                                 # smoke tests: a scratch run directory
+WAIT_DUMP="${WAIT_DUMP:-0}"                                                  # seconds to wait for an export of another lane
+WAIT_S1="${WAIT_S1:-0}"                                                      # 2026-12-05 20:00: S1 was stopped at pass 40,000 for the pilot series -> no final checkpoint to wait for
+cd "${W}"
+if [[ "${WAIT_S1}" != "0" ]]; then      # the GPU-heavy matchers cost a training of the GPU lane ~30 % of its speed
+    n=0                                     # (WAIT_S1=1 makes them wait for the final checkpoint of S1, which exists only if it is resumed and ends)
+    while [[ ! -f "${EGOMATCH_RUNS}/s1_epihdec_512x640/checkpoint_step0100000.pt" ]]; do
+        sleep 120; n=$(( n + 1 ))
+        (( n % 30 == 0 )) && echo "waiting for the end of S1  ($(date '+%F %T'))"
+    done
+fi
+
+setup() {                                                     # $1 method -> PY_EXT, PP, WEIGHTS, DEVICE, ENV
+    local r="${W}/repos"
+    WEIGHTS=""; DEVICE=""; PP=""; ENV=()
+    case "$1" in
+        mast3r) PY_EXT="${W}/venvs/mast3r/bin/python"; PP="${r}/mast3r:${r}/mast3r/dust3r"
+                WEIGHTS="${EGOMATCH_WEIGHTS}/mast3r/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth" ;;
+        dune_mast3r) PY_EXT="${W}/venvs/mast3r/bin/python"; PP="${r}/mast3r:${r}/mast3r/dust3r"
+                WEIGHTS="${EGOMATCH_WEIGHTS}/mast3r/dunemast3r_cvpr25_vitbase.pth" ;;
+        romav2) PY_EXT="${W}/venvs/romav2/bin/python"; PP="${r}/RoMaV2/src"; WEIGHTS="${EGOMATCH_WEIGHTS}/hub/checkpoints/romav2.0.1.pt"
+                ENV=(EGOMATCH_DINOV3_DIR="${r}/dinov3") ;;
+        omniglue) PY_EXT="${W}/venvs/omniglue/bin/python"; PP="${r}/omniglue/src:${r}/omniglue"; DEVICE=cpu
+                ENV=(CUDA_VISIBLE_DEVICES="" EGOMATCH_CPU_THREADS=3 OMP_NUM_THREADS=3 TF_NUM_INTRAOP_THREADS=3 TF_NUM_INTEROP_THREADS=2) ;;
+        steerers) PY_EXT="${W}/venvs/steerers/bin/python"; PP="${r}/rotation-steerers:${r}/rotation-steerers/DeDoDe"; DEVICE=cuda
+                ENV=(EGOMATCH_CUDA_CAP_GB="${EGOMATCH_CUDA_CAP_GB:-4}" OMP_NUM_THREADS=2 EGOMATCH_CPU_THREADS=2) ;;
+        affsteer) PY_EXT="${W}/venvs/affsteer/bin/python"; PP="${r}/affine-steerers"; DEVICE=cuda          # job 011f
+                ENV=(EGOMATCH_CUDA_CAP_GB="${EGOMATCH_CUDA_CAP_GB:-4}" OMP_NUM_THREADS=2 EGOMATCH_CPU_THREADS=2) ;;
+        loma) PY_EXT="${W}/venvs/loma/bin/python"; PP="${r}/LoMa/src"; WEIGHTS="${EGOMATCH_WEIGHTS}/loma/loma_B.pt" ;;
+        loma_r) PY_EXT="${W}/venvs/loma/bin/python"; PP="${r}/LoMa/src"; WEIGHTS="${EGOMATCH_WEIGHTS}/loma/loma_R.pth" ;;
+        *) echo "unknown method $1" >&2; return 1 ;;
+    esac
+    [[ -x "${PY_EXT}" ]] || { echo "$1: no virtual environment ${PY_EXT}"; return 1; }
+}
+
+for bench in ${BENCHES:-megadepth1500 scannet1500 egodeform}; do
+    case "${bench}" in
+        megadepth1500) root="${EGOMATCH_DATA}/megadepth_1500"; extra=(--step 5); run=roll_md1500 ;;
+        scannet1500) root="${EGOMATCH_DATA}/scannet_1500"; extra=(--step 10); run=roll_scannet1500 ;;
+        hpatches) root="${EGOMATCH_DATA}/hpatches/extracted"; extra=(--split all --step 5); run=roll_hpatches ;;
+        7scenes) egomatch_wait_file "${EGOMATCH_DATA}/7scenes/.complete" 14400 || { echo "7-Scenes not complete: skipped"; continue; }
+                 root="${EGOMATCH_DATA}/7scenes"; extra=(--per-scene 10); run=roll_7scenes ;;
+        egodeform) root="${EGOMATCH_DATA}/egodeform_stride16"; extra=(--per-scene 3); run=roll_egodeform ;;
+        tum) root="${EGOMATCH_DATA}/tum_rgbd"; extra=(--sequences freiburg2_desk freiburg3_walking --per-stride 10); run=roll_tum ;;
+        *) echo "unknown bench ${bench}" >&2; continue ;;
+    esac
+    dump="${EGOMATCH_RESULTS}/export/${run}${SUFFIX}"
+    mkdir -p "${dump}" "${EGOMATCH_RESULTS}/external"
+    if [[ "${WAIT_DUMP}" -gt 0 && ! -s "${dump}/export_meta.json" ]]; then
+        echo "=== waiting up to $(( WAIT_DUMP / 3600 )) h for the export of ${run}  $(date '+%F %T')"
+        egomatch_wait_file "${dump}/export_meta.json" "${WAIT_DUMP}" || echo "not exported by the other lane: exporting here"
+    fi
+    if [[ ! -s "${dump}/export_meta.json" ]]; then
+        echo "=== export ${run}${SUFFIX}  $(date '+%F %T')"
+        "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_export.py" --bench "${bench}" --root "${root}" "${extra[@]}" --roll ${ROLLS} --out "${dump}" || continue
+    fi
+    for method in ${METHODS:-steerers affsteer loma loma_r romav2}; do
+        setup "${method}" || continue
+        out="${EGOMATCH_RESULTS}/external/${run}${SUFFIX}_${method}.jsonl"
+        echo "=== ${method}: ${run}  match  $(date '+%F %T')"
+        cmd=(env)
+        [[ -n "${PP}" ]] && cmd+=("PYTHONPATH=${PP}")
+        cmd+=(${ENV[@]+"${ENV[@]}"} "${PY_EXT}" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${dump}" --method "${method}")
+        [[ -n "${WEIGHTS}" ]] && cmd+=(--weights "${WEIGHTS}")
+        [[ -n "${DEVICE}" ]] && cmd+=(--device "${DEVICE}")
+        "${cmd[@]}" --out "${out}" 2>&1 | stdbuf -oL grep -v "Warning\|warn" | tee "${EGOMATCH_RESULTS}/external/_logs/$(basename "${out}" .jsonl).match.log" | tail -n 3
+        echo "=== ${method}: ${run}  evaluate  $(date '+%F %T')"
+        "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_import.py" --dump "${dump}" --matches "${out}" --run "${EGOMATCH_RESULTS}/bench/${run}${RUN_SUFFIX}" 2>&1 | tail -n 4
+    done
+done

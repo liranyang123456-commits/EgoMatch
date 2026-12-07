@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# 177g_pilot_p12_cross_min_motion: the pilot p11 (coarse loss only on cells whose true target lies at least 4 cells from the
+# query, camera view augmentation, per-pair losses, row maximum as the read-off) with the first design's read-off:
+# tokens that went through blocks of self- and inter-view attention (READOUT=cross, the matcher of the paper and of the
+# first training run).  p11 stopped the collapse with the local read-out (validation coarse accuracy 0.305 at pass 100
+# against 0.027 for the same pilot without the minimum motion); this one says which read-off the corrected main run uses.
+# Budget: 1000 passes = 500 updates (about 25 min alone), validation of 8 x 64 held-out pairs every 50 updates.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=250 CKPT_EVERY=100
+export STEPS=1000 SCHED_STEPS=100000 WARMUP=100 TEACHER=150 VAL_EVERY=50
+export BONN_SEQUENCE=/nonexistent
+export READOUT=cross MIN_SCALE=0.75 FLOW_MODE=argmax COARSE_MIN_MOTION=4
+export RUN_NAME=pilot_p12_cross_min_motion
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME}"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log" | awk '{printf "%s %s | coarse16 %s | rot %s dir %s roll %s epe %s | ray %s gate %s\n", $2, $3, $23, $4, $7, $10, $13, $17, $15}'

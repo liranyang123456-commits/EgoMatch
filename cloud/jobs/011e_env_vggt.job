@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# 011e_env_vggt: VGGT (CVPR 2025, "VGGT: Visual Geometry Grounded Transformer", Wang et al.: camera poses, intrinsics,
+# depth and point maps of a set of images in one forward pass, track head for point tracking) in its own virtual
+# environment (venvs/vggt: torch 2.11 / torchvision 0.26 as the RoMa v2 environment, huggingface_hub, einops,
+# safetensors, Pillow, OpenCV; the code of repositories/vggt is put on PYTHONPATH).  Weights: facebook/VGGT-1B from the
+# Hugging Face mirror into weights/vggt (config.json + model.safetensors, 5.0 GB).  In the paper VGGT serves as (a) a
+# relative-pose baseline without any correspondence and (b) a source of ego-motion priors (de-roll / warp / bias) for
+# the other matchers, next to EpiHDec.  CPU lane: the job fails when a check fails -- a CPU forward on two exported
+# ScanNet frames must give finite poses and depth and a plausible relative rotation.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+W="${EGOMATCH_WORKSPACE}"
+V="${W}/venvs/vggt"
+R="${EGOMATCH_REPOS}/vggt"
+D="${EGOMATCH_WEIGHTS}/vggt"
+export PIP_INDEX="${PIP_INDEX:-https://repo.huaweicloud.com/repository/pypi/simple}"
+export PIP_CACHE_DIR="${W}/.pip_cache" EGOMATCH_PIP_WHEELS="${W}/.pip_wheels"
+[[ -d "${R}/vggt" ]] || timeout 300 git clone -q --depth 1 https://ghfast.top/https://github.com/facebookresearch/vggt "${R}" || { echo "clone failed"; exit 1; }
+[[ -d "${V}" && ! -x "${V}/bin/pip" ]] && rm -rf "${V}"       # a venv without pip is no venv (python has no ensurepip)
+[[ -x "${V}/bin/pip" ]] || egomatch_make_venv "${V}" python3
+"${V}/bin/pip" install "torch==2.11.0+cu130" "torchvision==0.26.0+cu130" --index-url https://download.pytorch.org/whl/cu130 2>&1 | tail -n 3
+"${V}/bin/pip" install huggingface_hub einops safetensors Pillow opencv-python-headless 2>&1 | tail -n 3
+
+fetch() {                                                     # $1 url, $2 file: repeat until the size is the announced one
+    local want have n=0
+    mkdir -p "$(dirname "$2")"
+    want="$(curl -sIL -m 60 "$1" | tr -d '\r' | awk 'tolower($1) == "content-length:" {n = $2} END {print n}')"
+    while true; do
+        have="$(stat -c %s "$2" 2>/dev/null || echo 0)"
+        [[ -n "${want}" && "${have}" == "${want}" ]] && return 0
+        curl -fsSL -C - --connect-timeout 20 --max-time 5400 -o "$2" "$1" || true
+        have="$(stat -c %s "$2" 2>/dev/null || echo 0)"
+        [[ "${have}" == "${want}" ]] && return 0
+        n=$(( n + 1 )); (( n >= 40 )) && { echo "download failed: $1 (${have} of ${want} bytes)"; return 1; }
+    done
+}
+H=https://hf-mirror.com/facebook/VGGT-1B/resolve/main
+fetch "${H}/config.json" "${D}/config.json" || { echo "VGGT config missing"; exit 1; }
+fetch "${H}/model.safetensors" "${D}/model.safetensors" || { echo "VGGT weights missing"; exit 1; }
+cat "${D}/config.json"; echo
+ls -la "${D}"
+
+export PYTHONPATH="${R}:${PYTHONPATH:-}" CUDA_VISIBLE_DEVICES=""
+DUMP="${EGOMATCH_RESULTS}/export/_smoke_scannet"
+[[ -s "${DUMP}/pairs.jsonl" ]] || "${W}/.venv/bin/python" "${EGOMATCH_DIR}/tools/bench_export.py" --bench scannet1500 \
+    --root "${EGOMATCH_DATA}/scannet_1500" --step 100 --roll 0 --out "${DUMP}" 2>&1 | tail -n 2
+cd "${W}"
+"${V}/bin/python" -u - <<'PY' 2>&1 | grep -v "Warning\|warn" | tail -n 14
+import json, sys, time, traceback
+import numpy as np, torch
+from PIL import Image
+from safetensors.torch import load_file
+torch.set_num_threads(6)
+ok = True
+try:
+    from vggt.models.vggt import VGGT
+    from vggt.utils.pose_enc import pose_encoding_to_extri_intri
+    D = "/data/egomatch_work/weights/vggt"
+    cfg = json.load(open(D + "/config.json"))
+    print("config", cfg, "torch", torch.__version__, flush=True)
+    model = VGGT(img_size=cfg.get("img_size", 518), patch_size=cfg.get("patch_size", 14), embed_dim=cfg.get("embed_dim", 1024))
+    missing, unexpected = model.load_state_dict(load_file(D + "/model.safetensors"), strict=False)
+    print("missing keys", len(missing), "unexpected keys", len(unexpected), flush=True)
+    bad = [k for k in missing if "track" not in k]
+    if bad:
+        print("MISSING WEIGHTS OUTSIDE THE TRACK HEAD:", bad[:10]); ok = False
+    model.eval()
+    dump = "/data/egomatch_work/results/export/_smoke_scannet"
+    pairs = [json.loads(l) for l in open(dump + "/pairs.jsonl")][:2]
+    for rec in pairs:
+        paths = [rec[k] for k in ("image0", "image1")] if "image0" in rec else None          # bench_export writes absolute paths
+        if paths is None:
+            print("pairs.jsonl keys:", list(rec.keys())); ok = False; break
+        ims = []
+        for p in paths:                                   # the repository's "pad" mode: largest side 518, other side a multiple of 14, white padding
+            img = Image.open(p).convert("RGB")
+            w, h = img.size
+            if w >= h:
+                nw, nh = 518, max(14, round(h * (518 / w) / 14) * 14)
+            else:
+                nh, nw = 518, max(14, round(w * (518 / h) / 14) * 14)
+            x = torch.from_numpy(np.asarray(img.resize((nw, nh), Image.Resampling.BICUBIC))).permute(2, 0, 1).float() / 255.0
+            pt, pl = (518 - nh) // 2, (518 - nw) // 2
+            ims.append(torch.nn.functional.pad(x, (pl, 518 - nw - pl, pt, 518 - nh - pt), value=1.0))
+        images = torch.stack(ims)                        # (2, 3, 518, 518)
+        t0 = time.time()
+        with torch.no_grad():
+            pred = model(images)
+        ext, intr = pose_encoding_to_extri_intri(pred["pose_enc"], images.shape[-2:])
+        E = ext[0].cpu().numpy()                         # camera-from-world, (2, 3, 4)
+        R01 = E[1][:, :3] @ E[0][:, :3].T                # relative rotation (world frame of the prediction cancels)
+        ang = float(np.degrees(np.arccos(np.clip((np.trace(R01) - 1) / 2, -1, 1))))
+        depth = pred["depth"][0, :, :, :, 0].cpu().numpy()
+        conf = pred["depth_conf"][0].cpu().numpy()
+        print(f"{rec.get('name', paths[0].split('/')[-2:])}: {time.time() - t0:.0f} s | pose_enc {tuple(pred['pose_enc'].shape)} finite {bool(torch.isfinite(pred['pose_enc']).all())} | "
+              f"depth {depth.shape} median {np.median(depth[:, 100:-100, 100:-100]):.3f} range {depth.min():.3f}..{depth.max():.3f} finite {bool(np.isfinite(depth).all())} | "
+              f"depth_conf median {np.median(conf):.2f} | relative rotation {ang:.2f} deg | translation {np.linalg.norm(E[1][:, 3] - E[0][:, 3]):.3f} | "
+              f"intrinsics fx {intr[0, 0, 0, 0]:.1f} (input width 518) | keys {sorted(pred.keys())}", flush=True)
+        if not (np.isfinite(E).all() and np.isfinite(depth).all() and np.median(depth) > 0 and ang < 90):
+            ok = False
+except Exception:
+    traceback.print_exc(); ok = False
+sys.exit(0 if ok else 1)
+PY
+[[ ${PIPESTATUS[0]} -eq 0 ]] || { echo "VGGT CPU check failed"; exit 1; }
+df -h "${W}" | tail -n 1

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# 199_traj_smoke: the first TRAJECTORY-level read of the decoupler (the user asked on 2026-12-06 for trajectory
+# reconstruction against ground truth on public data): freiburg3_walking_xyz -- held out (no training run has seen
+# it) and a coupled-motion scene (people walk past the camera).  Every 3rd frame chained (about 280 links),
+# EfficientLoFTR, arms raw / our de-roll / the exact roll (upper bound), rolls 0 and 60, S3's newest checkpoint at
+# run time.  run_bench with EGOMATCH_DUMP_POSES=1 writes the estimated relative pose of every pair into its
+# records; tools/traj_bench.py chains them into a camera trajectory, aligns it to the ground truth of the
+# sequence (Sim(3), the monocular convention of the TUM benchmark) and reports ATE RMSE, the scale and the
+# per-link rotation error; a pair whose pose estimation failed makes the tracker coast and is counted.
+# About 15-20 minutes, lane gpu3 (after 200_roll_tum).  Results: results/bench/traj_smoke_fr3wxyz/ (the pairs)
+# and results/report_traj_smoke.json (the trajectories).  A small-sample read -- the paper's trajectory table
+# comes later on all four held-out sequences and three matchers.  Code = the S3 copy.
+set -uo pipefail
+S3=/data/coding/egomatch_s3
+cd "${S3}"
+source "${S3}/cloud/common.sh"
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos" OMP_NUM_THREADS=2 EGOMATCH_DUMP_POSES=1
+src="$(ls -1 "${EGOMATCH_RUNS}/s3_indoor_512x640"/checkpoint_step*.pt | sort | tail -n 1)"
+ck="${EGOMATCH_RUNS}/s3_probe_ckpt_current.pt"
+cp "${src}" "${ck}"
+echo "=== trajectory smoke on freiburg3_walking_xyz with ${src}  $(date '+%F %T')"
+python tools/run_bench.py --bench tum --root "${EGOMATCH_DATA}/tum_rgbd" --sequences freiburg3_walking_xyz \
+    --strides 3 --per-stride 0 --methods eloftr --arms raw deroll_model deroll_oracle --roll 0 60 \
+    --epihdec "${ck}" --workers 3 --out "${EGOMATCH_RESULTS}/bench/traj_smoke_fr3wxyz" || echo "run_bench failed"
+unset EGOMATCH_DUMP_POSES
+python tools/traj_bench.py --records "${EGOMATCH_RESULTS}/bench/traj_smoke_fr3wxyz/records.jsonl" \
+    --root "${EGOMATCH_DATA}/tum_rgbd" --json "${EGOMATCH_RESULTS}/report_traj_smoke.json" || echo "traj_bench failed"
+rm -f "${ck}"
+echo "=== done  $(date '+%F %T')"

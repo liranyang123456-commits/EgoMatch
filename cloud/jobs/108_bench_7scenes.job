@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# 108_bench_7scenes: 7-Scenes (held-out indoor domain, KinectFusion pose + depth; job 010_seven_scenes), the unconditioned matchers (raw).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+egomatch_wait_file "${EGOMATCH_DATA}/7scenes/.complete" 43200 || { echo "7-Scenes not complete after 12 h"; exit 0; }   # jobs 010 / 011_seven_scenes_done
+python tools/run_bench.py --bench 7scenes --root "${EGOMATCH_DATA}/7scenes" --per-scene 100 \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma --arms raw --estimators poselib cv2 --roma-variant indoor \
+    --out "${EGOMATCH_RESULTS}/bench/7scenes_raw"

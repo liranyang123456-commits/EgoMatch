@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# 103_bench_hpatches: baseline reproduction, HPatches (116 sequences x 5 pairs, 544x720), every matcher
+# unconditioned; homography accuracy (groups: viewpoint / illumination) and matching accuracy vs the GT homography.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+python tools/run_bench.py --bench hpatches --root "${EGOMATCH_DATA}/hpatches/extracted" --split all \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma --arms raw --estimators poselib cv2 --roma-variant outdoor \
+    --out "${EGOMATCH_RESULTS}/bench/hpatches_raw"

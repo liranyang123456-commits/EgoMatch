@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# 004_env_mast3r: a separate virtual environment for MASt3R (naver/mast3r with its dust3r + croco submodules), as the
+# user asked for one environment per additional SOTA method.  CPU only: clone, venv, dependencies, import check,
+# checkpoint download (HuggingFace mirror).  The matching itself runs through tools/external_match.py later.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+export EGOMATCH_PIP_WHEELS="${EGOMATCH_WORKSPACE}/.pip_wheels"
+export PIP_INDEX="${PIP_INDEX:-https://repo.huaweicloud.com/repository/pypi/simple}"
+export HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
+V="${EGOMATCH_WORKSPACE}/venvs/mast3r"
+R="${EGOMATCH_WORKSPACE}/repos/mast3r"
+MIRROR="https://ghfast.top/https://github.com/"
+mkdir -p "${EGOMATCH_WORKSPACE}/venvs" "${EGOMATCH_WORKSPACE}/.pip_wheels"
+if [[ ! -d "${R}/.git" ]]; then
+    git clone --depth 1 "${MIRROR}naver/mast3r" "${R}" || { echo "clone failed"; exit 1; }
+fi
+git -C "${R}" -c url."${MIRROR}".insteadOf="https://github.com/" submodule update --init --recursive --depth 1 || echo "submodule update returned $?"
+ls "${R}" "${R}/dust3r" | head -n 40
+egomatch_make_venv "${V}" python3
+"${V}/bin/pip" install -q --upgrade pip
+echo "=== requirements"
+cat "${R}/requirements.txt"
+echo "=== install (torch from the PyTorch index)"
+"${V}/bin/pip" install -r "${R}/requirements.txt" 2>&1 | tail -n 15 || echo "requirements install returned $?"
+( cd "${R}/dust3r" && "${V}/bin/pip" install -e . --no-deps 2>&1 | tail -n 3 )
+( cd "${R}" && "${V}/bin/pip" install -e . --no-deps 2>&1 | tail -n 3 )
+echo "=== import check"
+"${V}/bin/python" - <<'PY'
+import importlib, traceback
+for m in ["torch", "dust3r", "mast3r.model", "mast3r.inference", "mast3r.fast_nn", "croco", "huggingface_hub", "roma", "romp"]:
+    try:
+        mod = importlib.import_module(m)
+        print("OK     ", m, getattr(mod, "__version__", ""))
+    except Exception as e:
+        print("MISSING", m, type(e).__name__, str(e)[:160])
+PY
+echo "=== checkpoint"
+mkdir -p "${EGOMATCH_WEIGHTS}/mast3r"
+"${V}/bin/python" - <<'PY'
+import os
+from huggingface_hub import snapshot_download
+p = snapshot_download("naver/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric", local_dir=os.path.join(os.environ["EGOMATCH_WEIGHTS"], "mast3r", "MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric"), token=False)
+print("downloaded to", p)
+PY
+ls -la "${EGOMATCH_WEIGHTS}/mast3r"/* | head -n 20

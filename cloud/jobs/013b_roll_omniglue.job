@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# 013b_roll_omniglue: OmniGlue under camera roll (the pairs and rolls of the jobs 110-114), on the CPU of the aux lane
+# while the light lane runs its GPU jobs: it waits up to 16 h for each export of the light lane (job 117_roll_ext) and
+# falls back to exporting itself.  The records join the roll runs of 110-114.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+METHODS="omniglue" WAIT_DUMP=172800 WAIT_S1=0 OMP_NUM_THREADS=3 EGOMATCH_CPU_THREADS=3 bash "${EGOMATCH_DIR}/cloud/jobs/117_roll_ext.job"

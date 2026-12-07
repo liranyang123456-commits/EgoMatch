@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# 169d_offset_stats: how far the cells of the training pairs move against the held-out pairs (probes/offset_stats.py) --
+# if "the target is where the query is" is right for most training cells, the matching loss drives the coarse matcher
+# there before it learns to match content (2026-12-05).  CPU lane (the GPU stays with the training), two minutes.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=8 EGOMATCH_CPU_THREADS=8
+egomatch_sources "${EGOMATCH_WORKSPACE}/datasets" > /dev/null 2>&1 || true
+egomatch_eval_specs "${EGOMATCH_WORKSPACE}/datasets" check
+python probes/offset_stats.py --data "${EGOMATCH_SPECS[@]}" --held-out "${EGOMATCH_EVAL[@]}" --pairs 64 2>&1 | grep -v -E "Warning|warn" | tail -n 14

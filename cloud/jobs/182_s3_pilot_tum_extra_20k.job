@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# 182_s3_pilot_tum_extra_20k: do the thirteen more TUM sequences carry the model to ScanNet?  Starts from the S2 checkpoint
+# of pass 20000 and trains 500 updates next to S2 with S2's recipe and architecture -- only the data changes:
+# TUM_EXTRA=1 adds the 13 handheld indoor sequences of stage "tum_more" (14 static TUM sequences at weight 0.015 each,
+# 28 % of the samples against 21 % for the single desk sequence).  Control = S2 itself: it sees about the same number of
+# pairs in the same time, so its VALIDATION lines of passes 23000-24000 are the comparison (ScanNet: c16_s4, rot_s4,
+# roll_s4, epe_s4; S2 at pass 20000: 0.343 / 19.1 deg / 9.2 deg / 74 px).  The pilot validates the SAME held-out pairs as
+# S2 (the first 516 against the first 512 of the interleaved order: VAL_BATCHES=43 x batch 12 against 8 x 64) -- pilot 181
+# validated only 96 of them and its ScanNet numbers are therefore not comparable with S2's lines.
+# Why (2026-12-06): with one desk sequence as the only real indoor training source, S2's ScanNet numbers are flat
+# (coarse accuracy 0.34-0.39, rotation 19-21 deg) while MegaDepth reaches 0.95 and 2.7 deg; the paper-metric probe of
+# pass 20000 de-rolls MegaDepth from 4 to 66 AUC@5 but ScanNet only from 2 to 5.
+# Code = the S3 copy (cloud/common.sh knows TUM_EXTRA).  Lane gpu2, after pilot 181; batch 12, about one hour shared.
+set -uo pipefail
+S3=/data/coding/egomatch_s3
+source "${S3}/cloud/common.sh"
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+cd "${S3}"
+export MAX_BATCH=12 TARGET_EFF_BATCH=128 VAL_BATCHES=43 WORKERS=6 PREFETCH_FACTOR=2 KEEP_EVERY=125 CKPT_EVERY=125
+export STEPS=5500 SCHED_STEPS=100000 WARMUP=25 TEACHER=0 VAL_EVERY=50        # 5500 passes of 12 = 500 updates of 132 pairs
+export BONN_SEQUENCE=/nonexistent
+export READOUT=local MIN_SCALE=0.75 FLOW_MODE=argmax COARSE_MIN_MOTION=4 SWEEP_DETACH=all STRAIGHT_ROLL_MAX=15 ROLL_PROB=0.2 TOKEN_DETACH=1 COARSE_COLUMNS=supervised
+export TUM_EXTRA=1
+export INIT_FROM="${EGOMATCH_RUNS}/s2_local_fixed_512x640/checkpoint_step0020000.pt"
+export RUN_NAME=pilot_s3_tumextra_20k
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+printf 'batch: 12\nbatch_fastest: 12\npeak_gib: 12.0\n' > "${EGOMATCH_RUNS}/${RUN_NAME}/batch_512x640_dinov2_b.yaml"   # no batch search next to S2
+bash "${S3}/cloud/11_train_decoupler.sh" "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME} (the same held-out pairs as S2; compare with S2's lines of passes 23000-24000: the control)"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log" | cut -c1-420
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/s2_local_fixed_512x640/train.stdout.log" | tail -n 3 | cut -c1-420
+echo "=== link by link on the held-out benchmarks"
+python "${S3}/probes/chain_probe.py" "${EGOMATCH_RUNS}/${RUN_NAME}" 0 32 megadepth scannet

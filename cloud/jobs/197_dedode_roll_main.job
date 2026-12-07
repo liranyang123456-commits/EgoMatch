@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# 197_dedode_roll_main: DeDoDe v2 (the detector L of "DeDoDe v2: Analyzing and Improving the DeDoDe Keypoint Detector",
+# arXiv 2404.08928, the descriptor B of DeDoDe, the repository's dual-softmax matcher, 10 000 keypoints) as a raw matcher --
+# under camera roll on the rolled pairs of MegaDepth-1500, ScanNet-1500, EgoDeform, 7-Scenes and HPatches (4716 pairs and
+# rolls, into the roll runs of jobs 110-114), and without roll on the pairs of the main table (5030 pairs exported under
+# results/export/<bench>, into the <bench>_ext runs).  There are no LightGlue weights for DeDoDe descriptions, so this is
+# the DeDoDe v2 baseline.  First look on 2026-12-06 (6 MegaDepth pairs x rolls 0 / 60): pose errors 0.2-3.6 deg without
+# roll; 0-23 matches left at 60 degrees.  Environment venvs/steerers with the upstream DeDoDe code on PYTHONPATH,
+# weights/dedode.  Code = the S3 copy (method "dedode" of its tools/external_match.py; the main tree stays S2's).
+# Light lane next to a training run: about 0.4 s a pair: about 1.5 h with the evaluations.  Resumable.
+set -uo pipefail
+S3=/data/coding/egomatch_s3
+cd "${S3}"
+source cloud/common.sh
+W="${EGOMATCH_WORKSPACE}"
+PY_MAIN="${W}/.venv/bin/python"
+PY_EXT="${W}/venvs/steerers/bin/python"
+PP="${W}/repos/DeDoDe"
+export OMP_NUM_THREADS=2 EGOMATCH_CUDA_CAP_GB="${EGOMATCH_CUDA_CAP_GB:-6}"
+cd "${W}"
+mkdir -p "${EGOMATCH_RESULTS}/external/_logs"
+
+one() {                                                    # $1 export directory, $2 run the records are imported into
+    local dump="$1" run="$2"
+    local out="${EGOMATCH_RESULTS}/external/$(basename "${dump}")_dedode.jsonl"
+    [[ -s "${dump}/export_meta.json" ]] || { echo "no export ${dump}: skipped"; return 0; }
+    echo "=== dedode: $(basename "${dump}")  match  $(date '+%F %T')"
+    PYTHONPATH="${PP}" "${PY_EXT}" -u "${S3}/tools/external_match.py" --dump "${dump}" --method dedode --device cuda --out "${out}" 2>&1 \
+        | stdbuf -oL grep -v "Warning\|warn" | tee "${EGOMATCH_RESULTS}/external/_logs/$(basename "${dump}")_dedode.log" | tail -n 3
+    echo "=== dedode: $(basename "${dump}")  evaluate  $(date '+%F %T')"
+    "${PY_MAIN}" "${S3}/tools/bench_import.py" --dump "${dump}" --matches "${out}" --run "${run}" 2>&1 | tail -n 4
+}
+
+for run in roll_md1500 roll_scannet1500 roll_egodeform roll_7scenes roll_hpatches; do
+    one "${EGOMATCH_RESULTS}/export/${run}" "${EGOMATCH_RESULTS}/bench/${run}"
+done
+for bench in scannet1500 megadepth1500 tum egodeform 7scenes hpatches; do
+    one "${EGOMATCH_RESULTS}/export/${bench}" "${EGOMATCH_RESULTS}/bench/${bench}_ext"
+done
+echo "=== done  $(date '+%F %T')"

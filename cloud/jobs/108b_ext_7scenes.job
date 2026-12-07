@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# 108b_ext_7scenes: the external matchers on 7-Scenes -- after its download (job 011 writes the marker; the templates
+# wait for it) and the raw baselines of job 108: MASt3R (template 105), DUNE-MASt3R (106), RoMa v2 (107), Steerers
+# (107b) and LoMa-B / LoMa-R (107c), each in its own environment on the same export -> results/bench/7scenes_ext.
+# OmniGlue runs on the CPU in the aux lane (job 013c).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+export BENCHES=7scenes
+bash "${EGOMATCH_DIR}/cloud/jobs/105_ext_mast3r.job"
+bash "${EGOMATCH_DIR}/cloud/jobs/106_ext_dune.job"
+bash "${EGOMATCH_DIR}/cloud/jobs/107_ext_romav2.job"
+bash "${EGOMATCH_DIR}/cloud/jobs/107b_ext_steerers.job"
+bash "${EGOMATCH_DIR}/cloud/jobs/107c_ext_loma.job"

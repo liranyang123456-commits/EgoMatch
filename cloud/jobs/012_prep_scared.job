@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# 012_prep_scared: build the real-endoscopy benchmark from SCARED (tools/prep_scared.py): per video the keyframe
+# (image + structured-light depth) against 12 other frames spanning the camera motion, poses of the endoscope tracker.
+# The source under /data/egorecon/data/SCARED is only read; the output (<datasets>/scared, about 0.5 GB) is ours.
+# CPU only; the convention / unit of the poses is measured per sequence and has to agree everywhere.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+SRC="${SCARED_SRC:-/data/egorecon/data/SCARED}"
+python tools/prep_scared.py --src "${SRC}" --dst "${EGOMATCH_DATA}/scared" --targets 12 --workers 8 2>&1 | grep -v "Warning\|warn"
+[[ -f "${EGOMATCH_DATA}/scared/conventions.json" ]] && [[ "$(python -c "import json; print(len(json.load(open('${EGOMATCH_DATA}/scared/conventions.json'))))")" == "1" ]] \
+    && touch "${EGOMATCH_DATA}/scared/.complete"
+du -sh "${EGOMATCH_DATA}/scared" | cut -f1

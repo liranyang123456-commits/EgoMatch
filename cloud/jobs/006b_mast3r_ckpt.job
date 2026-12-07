@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# 006b_mast3r_ckpt: the MASt3R checkpoints from NAVER (the Hugging Face repository holds safetensors that this code
+# cannot read) and the import check of the environment of 006.  The connection to foreign servers is reset every few
+# minutes, so every file is fetched by attempts that continue the partial file -- curl's own --retry truncates it.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+R="${EGOMATCH_WORKSPACE}/repos/mast3r"
+V="${EGOMATCH_WORKSPACE}/venvs/mast3r"
+W="${EGOMATCH_WEIGHTS}/mast3r"
+mkdir -p "${W}"
+
+fetch() {      # url, destination: resumable download, every attempt continues the partial file
+    local url="$1" dst="$2" n=0
+    while [[ ! -f "${dst}" ]]; do
+        curl -sS -L -C - --speed-limit 20000 --speed-time 60 -o "${dst}.part" "${url}" && mv "${dst}.part" "${dst}" && break
+        n=$(( n + 1 ))
+        echo "  ${dst##*/}: attempt ${n} ended with rc=$?, $(( $(stat -c %s "${dst}.part" 2>/dev/null || echo 0) / 1048576 )) MB so far  $(date '+%T')"
+        (( n >= 120 )) && return 1
+        sleep 5
+    done
+    echo "  ${dst##*/}: $(( $(stat -c %s "${dst}") / 1048576 )) MB (server: $(curl -sI -L -m 30 "${url}" | grep -i "^content-length" | tail -n 1 | tr -dc '0-9')) bytes"
+}
+fetch "https://download.europe.naverlabs.com/ComputerVision/MASt3R/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth" "${W}/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth"
+fetch "https://download.europe.naverlabs.com/dune/dunemast3r_cvpr25_vitbase.pth" "${W}/dunemast3r_cvpr25_vitbase.pth"
+ls -la "${W}"
+
+export PYTHONPATH="${R}:${R}/dust3r:${PYTHONPATH:-}"
+cd "${EGOMATCH_WORKSPACE}"
+"${V}/bin/python" -u - <<'PY'
+import importlib
+for m in ["torch", "scipy", "roma", "romp", "e3nn", "mast3r.model", "mast3r.fast_nn", "dust3r.model", "dust3r.inference"]:
+    try:
+        mod = importlib.import_module(m)
+        print("OK     ", m, getattr(mod, "__file__", ""))
+    except Exception as e:
+        print("MISSING", m, type(e).__name__, e)
+PY

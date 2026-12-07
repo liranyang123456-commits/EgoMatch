@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# 161_fm_geometry_vggt: the geometry job 119 reduced to VGGT and to the three main benchmarks (ScanNet-1500 and
+# MegaDepth-1500 with the pairs of the main table, TUM with 60 pairs per sequence): relative pose, depth of image 0, its
+# confidence and the model's intrinsics per pair under results/export/<bench>_fm/geometry/vggt/0/<index>.npz.
+# Job 162_prior_fm_vggt then uses them as the ego-motion prior of the warp and bias arms.  About 800 pairs at 1.5 s, plus
+# the export: about 45 minutes in the light lane.  (The full study -- MASt3R, DUNE-MASt3R and VGGT on six benchmarks,
+# job 119 -- costs 2.5 h here and 27 h in job 160: deferred until the main results exist.)
+set -uo pipefail
+METHODS="vggt" BENCHES="scannet1500 megadepth1500 tum" bash "${EGOMATCH_DIR}/cloud/jobs/119_fm_geometry.job"

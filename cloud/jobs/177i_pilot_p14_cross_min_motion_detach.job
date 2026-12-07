@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# 177i_pilot_p14_cross_min_motion_detach: 177i_pilot_p14_cross_min_motion_detach: the first design's read-out (blocks of self- and inter-view attention, the matcher of the paper)
+# Common to p13 / p14 (2026-12-05 22:50): coarse loss only on cells whose true target lies at least 4 cells from the query
+# (COARSE_MIN_MOTION=4; stopped the collapse: pilot p11), camera view augmentation, per-pair losses, row maximum as the
+# read-off, and the sweep head's losses cut off from the matcher (SWEEP_DETACH=all).  Why the cut-off: p11's held-out
+# accuracy rose from 28.7 to 43 % (MegaDepth) within 100 updates and then stayed / fell a little -- from the pass on at
+# which the teacher forcing of the geometry solvers ends (150) and the sweep, ray and pose heads train on the matcher's
+# own poor matches; the CPU over-fit test of 2026-12-05 03:00 had the same signature (total loss 26.7 % against 84-97 %
+# with the sweep detached), hidden behind the position shortcut until now.
+# Budget: 1000 passes = 500 updates (about 25 min alone), validation of 8 x 64 held-out pairs every 50 passes.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=250 CKPT_EVERY=100
+export STEPS=1000 SCHED_STEPS=100000 WARMUP=100 TEACHER=150 VAL_EVERY=50
+export BONN_SEQUENCE=/nonexistent
+export READOUT=cross MIN_SCALE=0.75 FLOW_MODE=argmax COARSE_MIN_MOTION=4 SWEEP_DETACH=all
+export RUN_NAME=pilot_p14_cross_min_motion_detach
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME}"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log" | awk '{printf "%s %s | coarse16 %s | rot %s dir %s roll %s epe %s | ray %s gate %s\n", $2, $3, $23, $4, $7, $10, $13, $17, $15}'

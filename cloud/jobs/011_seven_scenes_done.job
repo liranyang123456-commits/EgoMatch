@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# 011_seven_scenes_done: runs after 010_seven_scenes.  010 started before the ".complete" marker existed in the download
+# stage, so this job repeats the stage (idempotent: finished archives are skipped, interrupted ones resumed) and writes
+# datasets/7scenes/.complete; then it checks the data itself before any benchmark uses it -- per scene a few pairs are
+# loaded through the benchmark loader and the depth of image 0 is projected into image 1 with the stored poses and
+# intrinsics: a wrong pose convention, depth unit or principal point shows up as a large depth disagreement.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+STAGES="seven_scenes" bash cloud/01_download_data.sh "${EGOMATCH_DATA}" || { echo "download stage failed"; exit 1; }
+[[ -f "${EGOMATCH_DATA}/7scenes/.complete" ]] || { echo "no marker after the stage"; exit 1; }
+python - "${EGOMATCH_DATA}/7scenes" <<'PY'
+import sys
+import numpy as np
+sys.path.insert(0, ".")
+from egomatch.bench import pairs as P
+
+root = sys.argv[1]
+jobs = P.seven_scenes_jobs(root, per_scene=12)
+scenes = sorted({j[-1]["scene"] for j in jobs})
+print("pairs sampled:", len(jobs), {s: sum(j[-1]["scene"] == s for j in jobs) for s in scenes}, flush=True)
+print("scene | seq | stride | baseline m | visible | depth0->1 median rel err | frac < 5 %", flush=True)
+medians = []
+for job in jobs[::4]:
+    p = P._load_7scenes(job, (480, 640))
+    H, W = p.depth0.shape
+    v, u = np.mgrid[0:H, 0:W]
+    z = p.depth0
+    ok = (z > 0.05) & (z < 8.0)
+    X = np.stack([(u - p.K0[0, 2]) / p.K0[0, 0] * z, (v - p.K0[1, 2]) / p.K0[1, 1] * z, z], -1)[ok]
+    X1 = X @ p.T_0to1[:3, :3].T + p.T_0to1[:3, 3]
+    z1 = X1[:, 2]
+    uv = X1[:, :2] / np.maximum(z1, 1e-6)[:, None] * np.array([p.K1[0, 0], p.K1[1, 1]]) + p.K1[:2, 2]
+    inb = (z1 > 0.05) & (z1 < 8.0) & (uv[:, 0] >= 0) & (uv[:, 0] < W - 1) & (uv[:, 1] >= 0) & (uv[:, 1] < H - 1)
+    uv, z1 = uv[inb], z1[inb]
+    d1 = p.depth1[np.rint(uv[:, 1]).astype(int), np.rint(uv[:, 0]).astype(int)]
+    m = d1 > 0.05
+    rel = np.abs(d1[m] - z1[m]) / z1[m]
+    med = float(np.median(rel)) if len(rel) else float("nan")
+    medians.append(med)
+    tag = job[-1]
+    print(f"{tag['scene']:10s} {tag['seq']:16s} {tag['stride']:5d} {np.linalg.norm(p.T_0to1[:3, 3]):9.3f} {inb.sum() / max(1, ok.sum()):8.2f} "
+          f"{100 * med:25.2f} % {100 * np.mean(rel < 0.05) if len(rel) else 0:9.1f}", flush=True)
+medians = np.array(medians)
+print(f"CHECK 7-Scenes: {len(medians)} pairs, median of the per-pair depth disagreement {100 * np.nanmedian(medians):.2f} %, "
+      f"{int(np.nansum(medians > 0.05))} pairs above 5 %", flush=True)
+sys.exit(0 if np.nanmedian(medians) < 0.05 else 2)
+PY
+rc=$?
+(( rc == 0 )) || { echo "7-Scenes check failed (exit ${rc}): removing the marker"; rm -f "${EGOMATCH_DATA}/7scenes/.complete"; exit "${rc}"; }
+df -h "${EGOMATCH_DATA}" | tail -n 1

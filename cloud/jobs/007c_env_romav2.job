@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# 007c_env_romav2: the virtual environment of RoMa v2 (arXiv 2511.15706).  007 made the venv without pip -- python -m
+# venv stops at the missing ensurepip but leaves bin/python, so the helper of common.sh must be used on a clean
+# directory -- and 007b fetched the DINOv3 code and the weights.  torch 2.9.1 + torchvision 0.24.1 (cu126; the package
+# needs torchvision >= 0.23), einops, rich, fused-local-corr, import check.  CPU only, ~4 GB of downloads.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+W="${EGOMATCH_WORKSPACE}"
+R="${W}/repos/RoMaV2"
+V="${W}/venvs/romav2"
+export EGOMATCH_PIP_WHEELS="${W}/.pip_wheels"
+export PIP_INDEX="${PIP_INDEX:-https://repo.huaweicloud.com/repository/pypi/simple}"
+export PIP_CACHE_DIR="${W}/.pip_cache"
+[[ -d "${V}" && ! -x "${V}/bin/pip" ]] && rm -rf "${V}"       # a venv without pip is no venv
+egomatch_make_venv "${V}" python3
+P="${V}/bin/pip"
+"${P}" install --upgrade pip 2>&1 | tail -n 1
+"${P}" install "torch==2.9.1+cu126" "torchvision==0.24.1+cu126" --index-url https://download.pytorch.org/whl/cu126 2>&1 | tail -n 2
+"${P}" install einops pillow rich tqdm fused-local-corr opencv-python-headless numpy 2>&1 | tail -n 2
+
+D="${W}/repos/dinov3"
+if [[ ! -f "${D}/hubconf.py" ]]; then
+    rm -rf "${D}"
+    git init -q "${D}"
+    git -C "${D}" remote add origin "${GITHUB_PREFIX:-https://ghfast.top/}https://github.com/facebookresearch/dinov3"
+    git -C "${D}" fetch --depth 1 origin adc254450203739c8149213a7a69d8d905b4fcfa && git -C "${D}" checkout -q FETCH_HEAD
+fi
+git -C "${D}" log -1 --format="dinov3 at %h %cd" 2>&1 | tail -n 1
+
+f="${EGOMATCH_WEIGHTS}/hub/checkpoints/romav2.0.1.pt"
+if [[ ! -f "${f}" ]]; then
+    fetch() {      # url, destination: resumable download with a size check (the connection to foreign servers is cut every few minutes)
+        local url="$1" dst="$2" want have now n=0
+        want="$(curl -sI -L -m 60 "${url}" | grep -i "^content-length" | tail -n 1 | tr -dc '0-9')"
+        while true; do
+            have=$(( $(stat -c %s "${dst}.part" 2>/dev/null || echo 0) ))
+            if [[ -n "${want}" && "${have}" -eq "${want}" ]]; then mv "${dst}.part" "${dst}"; break; fi
+            curl -sS -L -C - --speed-limit 20000 --speed-time 60 -o "${dst}.part" "${url}"
+            now=$(( $(stat -c %s "${dst}.part" 2>/dev/null || echo 0) ))
+            if [[ "${now}" -le "${have}" ]]; then rm -f "${dst}.part"; fi
+            n=$(( n + 1 )); echo "  ${dst##*/}: attempt ${n}, $(( now / 1048576 )) of $(( ${want:-0} / 1048576 )) MB"
+            (( n >= 300 )) && return 1
+            sleep 3
+        done
+    }
+    mkdir -p "${EGOMATCH_WEIGHTS}/hub/checkpoints"
+    fetch "https://ghfast.top/https://github.com/Parskatt/RoMaV2/releases/download/v2.0.1/romav2.0.1.pt" "${f}"
+fi
+ls -la "${f}" | cut -c30-120
+
+export EGOMATCH_DINOV3_DIR="${D}" PYTHONPATH="${R}/src:${PYTHONPATH:-}"
+cd "${W}"
+"${V}/bin/python" -u - <<'PY'
+import importlib
+for m in ["torch", "torchvision", "einops", "fused_local_corr", "romav2", "romav2.features", "romav2.romav2"]:
+    try:
+        mod = importlib.import_module(m)
+        print("OK     ", m, getattr(mod, "__version__", ""))
+    except Exception as e:
+        print("MISSING", m, type(e).__name__, str(e)[:300])
+PY

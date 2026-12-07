@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# 176_s2_main: the corrected main training (S2) -- the recipe of cloud/recipe.sh (S1_RUN = the name of this run; the
+# training switches confirmed by the pilots p21 / p22 of 2026-12-06, the first ones with the real MegaDepth / TUM targets:
+# local read-out of the coarse similarity, encoder trained by the matching loss alone, coarse loss on cells that moved
+# against both references, matching and geometry only on pairs without a large roll, camera view augmentation) and the
+# budget of S1: 64 pairs x 2 accumulation = 128 pairs per update, 100,000 passes = 6.4 M pairs, 512x640, ViT-B, the last
+# two ViT blocks fine-tuned, bf16; checkpoints every 500 passes (the last three kept), milestones every 20,000 passes,
+# validation of 8 x 64 held-out pairs every 500 updates (1,000 passes).
+# It starts only when the recipe is confirmed (queue/hold/RECIPE_OK).  It refuses to start while cloud/recipe.sh names
+# the first run (that would resume S1 from its checkpoint 40,000 under a mixed recipe).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+source cloud/recipe.sh
+Q="${EGOMATCH_WORKSPACE}/queue"
+[[ -f "${Q}/hold/RECIPE_OK" ]] || { echo "the recipe is not confirmed (no ${Q}/hold/RECIPE_OK): not started -- confirm cloud/recipe.sh, touch the marker, delete this job's status"; exit 0; }
+[[ "${S1_RUN}" != "s1_epihdec_512x640" ]] || { echo "S1_RUN in cloud/recipe.sh still names the first run: name the corrected run there"; exit 1; }
+if [[ -z "${SWEEP_DETACH}" && -z "${FLOW_MODE}" && -z "${LR_NEW}" && "${LEARN_SCALE}" == "0" ]]; then
+    echo "cloud/recipe.sh holds no switch: the recipe of the first S1 run must not be trained again"; exit 1
+fi
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 RUN_NAME="${S1_RUN}" VAL_BATCHES=8 VAL_EVERY=500 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=20000 CKPT_EVERY=500
+export BONN_SEQUENCE=/nonexistent
+mkdir -p "${EGOMATCH_RUNS}/${S1_RUN}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${S1_RUN}/"   # the batch of S1: no new search next to other jobs
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"

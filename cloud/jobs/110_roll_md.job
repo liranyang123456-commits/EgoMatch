@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# 110_roll_md: camera-roll stress on MegaDepth-1500 (every 5th pair = 300, 840x840).  Image 1 is rolled in place by
+# 0..180 degrees about the principal point (ground truth updated); arms: raw, exact de-roll (oracle), de-roll with a
+# 5 / 15 degree error.  Figure "pose AUC vs camera roll" of the paper.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+python tools/run_bench.py --bench megadepth1500 --root "${EGOMATCH_DATA}/megadepth_1500" --step 5 \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma --roma-variant outdoor \
+    --arms raw deroll_sift deroll_oracle deroll_n5 deroll_n15 --roll 0 30 60 90 135 180 \
+    --out "${EGOMATCH_RESULTS}/bench/roll_md1500"

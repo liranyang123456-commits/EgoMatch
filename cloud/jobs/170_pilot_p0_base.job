@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# 170_pilot_p0_base: pilot run of the recipe of the main run S1 (every switch off) -- the reference of the series 170-175.
+# Why: at pass 14,400 the coarse matcher of S1 reads its matches off a flat similarity (CPU probes of checkpoint 12,000:
+# the cell of the row maximum lies within 16 px of the truth for 1.7 % of the MegaDepth / 0.6 % of the ScanNet cells, and
+# its soft-argmax flow points to the image centre) and the validation has not moved since pass 4,000.  Overfitting two
+# pairs on the CPU isolated the cause: with the coarse matching loss alone the matcher learns (96 % within 16 px after
+# 40 steps at lr 2e-4), with the total loss it does not (0.3-27 %) -- the losses of the sweep head, which reach the
+# matcher through its context map, flatten the similarity.
+# Budget per pilot: 1500 passes = 750 updates = 96k pairs (about 25 min alone on the A100), under the LR schedule of the
+# main run (warmup 100 updates, then no decay), ground-truth coarse targets in the solvers for the first 300 passes,
+# validation of 8 x 64 held-out pairs every 250 passes (rot / dir / roll / EPE / ray_acc / coarse_acc16: the coarse
+# matcher itself).  The batch file of the main run is reused (same configuration), so the batch search does not run again.
+# Memory: ~57 GiB like the main run -> it fits only once S1 is stopped; then it goes to the training lane
+# (queue lane gpu, normal priority):  bash cloud/queue.sh /data/egomatch_work add gpu 170_pilot_p0_base 'bash cloud/jobs/170_pilot_p0_base.job'
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=500 CKPT_EVERY=250
+export STEPS=1500 SCHED_STEPS=100000 WARMUP=100 TEACHER=150 VAL_EVERY=125
+export BONN_SEQUENCE=/nonexistent
+export RUN_NAME=pilot_p0_base
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME}"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log"

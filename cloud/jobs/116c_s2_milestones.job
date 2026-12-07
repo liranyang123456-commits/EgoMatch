@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# 116c_s2_milestones: the model-arm benchmark of cloud/13_bench_decoupler.sh (every 10th pair of the four benchmarks,
+# SuperPoint+LightGlue and EfficientLoFTR, arms raw / de-roll / warp / bias / isotropic bias / bias without gate, roll
+# 0 and 60) for every milestone checkpoint of the corrected main run (S1_RUN of cloud/recipe.sh; every 20,000 passes)
+# that has none yet, so the gain the adapters draw from the decoupler can be followed over the training run and a run
+# that goes astray is seen at its first milestone (after about 8 hours).  Re-queuing the job handles the milestones that
+# appeared since (a run is skipped when its results/decoupler/<tag>/.done exists).  Light lane: about 25 minutes per
+# checkpoint.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+source cloud/recipe.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+[[ "${S1_RUN}" != "s1_epihdec_512x640" ]] || { echo "cloud/recipe.sh names the stopped first run"; exit 1; }
+S="${EGOMATCH_RUNS}/${S1_RUN}"
+tags=""
+for ckpt in $(ls -1 "${S}"/checkpoint_step0[2-9]0000.pt "${S}"/checkpoint_step0100000.pt 2>/dev/null | sort -u); do
+    step="$(basename "${ckpt}" .pt | sed 's/checkpoint_step0*//')"
+    tag="s2_step${step}"
+    tags="${tags} ${tag}"
+    if [[ -f "${EGOMATCH_RESULTS}/decoupler/${tag}/.done" ]]; then
+        echo "=== done already: ${tag}"
+        continue
+    fi
+    echo "=== ${tag}  $(date '+%F %T')"
+    bash cloud/13_bench_decoupler.sh "${EGOMATCH_WORKSPACE}" "${ckpt}" "${tag}" || echo "model-arm benchmark incomplete for ${tag}"
+done
+echo "=== table  $(date '+%F %T')"
+python tools/decoupler_table.py "${EGOMATCH_RESULTS}/decoupler" --runs ${tags} || true

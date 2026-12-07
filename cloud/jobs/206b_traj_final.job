@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# 206b_traj_final: the paper's trajectory table REDONE with S3's FINAL checkpoint (job 205 used an intermediate
+# one, and its fourth sequence lost the shared probe checkpoint to a race with job 209 -- both copied and deleted
+# runs/s3_probe_ckpt_current.pt).  Waits for the final checkpoint, then chains two-view VO on the four held-out
+# TUM sequences as 205 did (SP+LightGlue and ELoFTR x raw / our de-roll / the exact roll, rolls 0 and 60, strides
+# 5/3/3/3, EGOMATCH_DUMP_POSES + tools/traj_bench.py).  About 3 h, lane gpu2 after 206.
+# Results: results/bench/traj_<sequence>/ (records reused pair-wise where the arms match is not the point -- no,
+# records are per checkpoint, so a fresh out dir) and results/report_traj_<sequence>.json.
+set -uo pipefail
+S3=/data/coding/egomatch_s3
+cd "${S3}"
+source "${S3}/cloud/common.sh"
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos" OMP_NUM_THREADS=2 EGOMATCH_DUMP_POSES=1
+CKPT="${EGOMATCH_RUNS}/s3_indoor_512x640/checkpoint_step0040000.pt"
+egomatch_wait_file "${CKPT}" 259200 || { echo "S3's final checkpoint did not appear within 3 days: not started"; exit 0; }
+sleep 30
+ck="${EGOMATCH_RUNS}/traj_final_ckpt.pt"
+cp "${CKPT}" "${ck}"                                                     # a private name: no other job deletes it
+echo "=== trajectories with the FINAL checkpoint  $(date '+%F %T')"
+for spec in "freiburg2_desk 5" "freiburg3_walking_halfsphere 3" "freiburg3_walking_rpy 3" "freiburg3_walking_xyz 3"; do
+    seq="${spec% *}"; stride="${spec#* }"
+    out="${EGOMATCH_RESULTS}/bench/trajf_${seq}"
+    echo "=== ${seq} (stride ${stride})  $(date '+%F %T')"
+    python tools/run_bench.py --bench tum --root "${EGOMATCH_DATA}/tum_rgbd" --sequences "${seq}" \
+        --strides "${stride}" --per-stride 0 --methods sp_lg eloftr --arms raw deroll_model deroll_oracle \
+        --roll 0 60 --epihdec "${ck}" --workers 3 --out "${out}" || echo "trajectory pairs of ${seq} failed"
+    python tools/traj_bench.py --records "${out}/records.jsonl" \
+        --root "${EGOMATCH_DATA}/tum_rgbd" --json "${EGOMATCH_RESULTS}/report_trajf_${seq}.json" || echo "chaining ${seq} failed"
+done
+rm -f "${ck}"
+echo "=== done  $(date '+%F %T')"

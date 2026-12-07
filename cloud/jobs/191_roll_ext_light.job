@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# 191_roll_ext_light: the external rotation-specific matchers under camera roll -- job 117, paused on 2026-12-06 02:38 to
+# protect the speed of S1, resumed next to S2: Steerers, Affine Steerers, LoMa-B, LoMa-R and RoMa v2 on the rolled pairs of
+# MegaDepth-1500, ScanNet-1500, EgoDeform, 7-Scenes and HPatches (image 1 rolled in place by 0 / 30 / 60 / 90 / 135 / 180
+# degrees; 4716 pairs and rolls per method; the pairs are exported under results/export/roll_*, and the 897 Steerers records
+# of MegaDepth that exist are kept: the matcher resumes).  This is the comparison the roll claim of the paper rests on --
+# the rotation-specific state of the art against every matcher with EpiHDec -- and the missing rows of the roll figure.
+# Light lane next to a training run: about 1 s per pair for Steerers / LoMa and 1.5 s for RoMa v2: about 8 h.
+# Resumable; the records land in the roll runs of jobs 110-114 (results/bench/roll_*).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+BENCHES="megadepth1500 scannet1500 egodeform 7scenes hpatches" METHODS="steerers affsteer loma loma_r romav2" \
+    bash "${EGOMATCH_DIR}/cloud/jobs/117_roll_ext.job"
+echo "=== done  $(date '+%F %T')"

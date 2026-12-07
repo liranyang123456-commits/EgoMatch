@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# 177b_pilot_p7_view_self: pilot of the camera view augmentation (MIN_SCALE=0.75: every training image is shrunk by 0.75-1.0 about the
+# principal point and placed anywhere in the canvas, with exact ground truth) with the read-out "self".
+# Why (probes raw_match_probe / sim_diag / offset_stats, 2026-12-05 20:50-21:20): the coarse matcher of every pilot so far
+# answers "the target is where the query is" -- after training 96-98 % of the row maxima lie within 2 cells of the query's
+# own cell, the coarse accuracy fell from 0.19 at init (content-driven) to 0.009 (p0, p1: with and without the sweep
+# detached) and 0.027 (p6: similarity read off tokens that never saw the other image).  The cells of the training pairs
+# barely move (simulation 0.1 cells in median, 100 % within one cell; MegaDepth 7 %, TUM 7 % within two cells), so on this
+# data "same cell" is the best answer a matcher can give before it can match content, whatever its read-off.  With the
+# shrink and shift nothing stays where it was.
+# Budget: 1000 passes = 500 updates = 64k pairs (about 25 min alone), LR schedule of the main run (warmup 100 updates),
+# ground-truth coarse targets in the solvers for the first 300 passes, validation of 8 x 64 held-out pairs every 50 updates
+# (100 passes; unrolled, full-size pairs): the coarse accuracy has to stay above 0.19 and rise.  Run folder runs/pilot_p7_view_self.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=250 CKPT_EVERY=100
+export STEPS=1000 SCHED_STEPS=100000 WARMUP=100 TEACHER=150 VAL_EVERY=50
+export BONN_SEQUENCE=/nonexistent
+export READOUT=self MIN_SCALE=0.75
+export RUN_NAME=pilot_p7_view_self
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME}"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log" | awk '{printf "%s %s | coarse16 %s | rot %s dir %s roll %s epe %s | ray %s gate %s\n", $2, $3, $23, $4, $7, $10, $13, $17, $15}'

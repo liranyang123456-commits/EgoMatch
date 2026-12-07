@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# 177j_pilot_p15_local_straight: 177j_pilot_p15_local_straight: the local read-out (descriptors of a convolution head), and the matching and geometry losses only on pairs without a large roll.
+# Common to p14 / p15 (2026-12-05 23:00): coarse loss only on cells whose true target lies at least 4 cells from the query
+# (COARSE_MIN_MOTION=4), camera view augmentation, per-pair losses, row maximum as the read-off, the sweep head's losses cut
+# off from the matcher (SWEEP_DETACH=all) and STRAIGHT_ROLL_MAX=15 with ROLL_PROB=0.2: a training pair whose relative roll
+# reaches 15 degrees gets no matching or geometry loss (it would be de-rolled first at test time; every learned matcher
+# collapses under a large roll), the roll head learns from every pair.  With ROLL_PROB=0.5 three quarters of the pairs
+# carried a large roll and three quarters of the matching gradient was unsolvable (p11: hit16 7.6 % on the augmented
+# MegaDepth training pairs, 49.5 % on the same pairs unrolled); with 0.2 the roll head still sees 36 % of the pairs and the
+# matching path 64 % of them.  Compared with pilot p13 (local, otherwise p14 / p15 without the roll limit): does the matcher
+# learn faster without the rolled pairs?  p14 against p15: which read-out.
+# Budget: 1000 passes = 500 updates (about 25 min alone), validation of 8 x 64 held-out pairs every 50 passes.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 VAL_BATCHES=8 WORKERS=8 PREFETCH_FACTOR=2 KEEP_EVERY=250 CKPT_EVERY=100
+export STEPS=1000 SCHED_STEPS=100000 WARMUP=100 TEACHER=150 VAL_EVERY=50
+export BONN_SEQUENCE=/nonexistent
+export READOUT=local MIN_SCALE=0.75 FLOW_MODE=argmax COARSE_MIN_MOTION=4 SWEEP_DETACH=all STRAIGHT_ROLL_MAX=15 ROLL_PROB=0.2
+export RUN_NAME=pilot_p15_local_straight
+mkdir -p "${EGOMATCH_RUNS}/${RUN_NAME}"
+cp -n "${EGOMATCH_RUNS}/s1_epihdec_512x640/batch_512x640_dinov2_b.yaml" "${EGOMATCH_RUNS}/${RUN_NAME}/"
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
+echo "=== validation lines of ${RUN_NAME}"
+grep -h "VALIDATION" "${EGOMATCH_RUNS}/${RUN_NAME}/train.stdout.log" | awk '{printf "%s %s | coarse16 %s | rot %s dir %s roll %s epe %s | ray %s gate %s\n", $2, $3, $23, $4, $7, $10, $13, $17, $15}'
