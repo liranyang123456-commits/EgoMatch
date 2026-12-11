@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # 176_s2_main: the corrected main training (S2) -- the recipe of cloud/recipe.sh (S1_RUN = the name of this run; the
-# training switches confirmed by the pilots p21 / p22 of 2026-12-06, the first ones with the real MegaDepth / TUM targets:
-# local read-out of the coarse similarity, encoder trained by the matching loss alone, coarse loss on cells that moved
-# against both references, matching and geometry only on pairs without a large roll, camera view augmentation) and the
+# training switches of cloud/11_train_decoupler.sh that the pilot series 170-177k has confirmed: read-out of the coarse
+# similarity, coarse loss on moving cells only, matching and geometry only on pairs without a large roll, ...), and the
 # budget of S1: 64 pairs x 2 accumulation = 128 pairs per update, 100,000 passes = 6.4 M pairs, 512x640, ViT-B, the last
-# two ViT blocks fine-tuned, bf16; checkpoints every 500 passes (the last three kept), milestones every 20,000 passes,
-# validation of 8 x 64 held-out pairs every 500 updates (1,000 passes).
-# It starts only when the recipe is confirmed (queue/hold/RECIPE_OK).  It refuses to start while cloud/recipe.sh names
-# the first run (that would resume S1 from its checkpoint 40,000 under a mixed recipe).
+# two ViT blocks fine-tuned, bf16, ~57 GiB of GPU; checkpoints every 500 updates (1,000 passes, the last three kept),
+# milestones every 20,000 passes, validation of 8 x 64 held-out pairs every 500 updates (1,000 passes).
+# It starts only when the recipe is confirmed (queue/hold/RECIPE_OK): a pilot series without an answer must not launch the
+# recipe of the first run again.  It refuses to start while cloud/recipe.sh names the first run (that would resume S1 from
+# its checkpoint 40,000 under a mixed recipe).
 set -uo pipefail
 cd "${EGOMATCH_DIR}"
 source cloud/common.sh

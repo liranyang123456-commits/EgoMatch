@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# 255_gpu1b_smoke (2026-12-10 00:50 (zcode)): lane gpu1b is the second worker of CUDA device 1 (queue/gpu1b_worker.sh, a copy of
+# gpu1_worker.sh).  This checks that a job of that lane really lands on device 1 and that run_bench runs there: three
+# ScanNet pairs at rolls 0 and 60 with the final model.  Its output is deleted at the end.  About two minutes.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_REPOS:-${EGOMATCH_WORKSPACE}/repos}" OMP_NUM_THREADS=2
+echo "CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-unset}"
+( for i in 1 2 3 4 5 6; do sleep 25; nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv,noheader | paste -sd';' | sed 's/^/GPU while running: /'; done ) &
+out="${EGOMATCH_RESULTS}/bench/_smoke_gpu1b"; rm -rf "${out}"
+python tools/run_bench.py --bench scannet1500 --root "${EGOMATCH_DATA}/scannet_1500" --step 400 --max-pairs 3\
+        --roma-variant indoor --methods sp_lg --arms raw deroll_model deroll_oracle --roll 0 60\
+        --epihdec "${EGOMATCH_RUNS}/s3_indoor_512x640/checkpoint_step0040000.pt" --workers 2 --out "${out}"
+rc=$?; wait
+if (( rc != 0 )) || [[ ! -f "${out}/records.jsonl" ]]; then echo "SMOKE FAILED (exit ${rc})"; rm -rf "${out}"; exit 1; fi
+wc -l "${out}/records.jsonl"; rm -rf "${out}"
+echo "=== smoke done  $(date '+%F %T')"

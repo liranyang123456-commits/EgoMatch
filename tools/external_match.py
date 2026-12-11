@@ -7,9 +7,6 @@ matches; tools/bench_import.py (main environment) evaluates them.  This file onl
     <steerers venv>/bin/python tools/external_match.py --dump <dir> --method steerers --device cuda --out s.jsonl
     <affine-steerers venv>/bin/python tools/external_match.py --dump <dir> --method affsteer --device cuda --out a.jsonl
     <loma venv>/bin/python tools/external_match.py --dump <dir> --method loma_r --weights <loma_R.pth> --out lr.jsonl
-    <steerers venv>/bin/python tools/external_match.py --dump <dir> --method dedode --device cuda --out d.jsonl   (DeDoDe v2)
-    <main venv>/bin/python tools/external_match.py --dump <dir> --method rift --out r.jsonl                (RIFT2, CPU)
-    <matchanything venv>/bin/python tools/external_match.py --dump <dir> --method matchanything --out m.jsonl
 
 Every method gets the two RGB images (H, W, 3) uint8 of the pair and the paths of their files, and returns
 (kpts0, kpts1) float32 (N, 2) in the pixels of those images.  The output keeps roll, index, name and the timing of
@@ -23,7 +20,6 @@ import json
 import math
 import os
 import signal
-import sys
 import time
 from pathlib import Path
 
@@ -470,8 +466,8 @@ class VGGT:
             raise RuntimeError(f"VGGT weights do not match the model: missing {missing[:5]}, unexpected {unexpected[:5]}")
         self.model.eval().to(device)
         self.grid = int(os.environ.get("EGOMATCH_VGGT_GRID", 16))
-        self.vis_thresh = float(os.environ.get("EGOMATCH_VGGT_VIS", 0.2))         # a visibility PROBABILITY: the threshold of the repository's demo_colmap.py
-        self.conf_thresh = float(os.environ.get("EGOMATCH_VGGT_CONF", 0.0))      # the repository does not threshold the confidence there
+        self.vis_thresh = float(os.environ.get("EGOMATCH_VGGT_VIS", 20.0))        # the thresholds of the repository's demo
+        self.conf_thresh = float(os.environ.get("EGOMATCH_VGGT_CONF", 3.0))
         self._pred, self._maps = None, None
 
     def _load(self, path):
@@ -512,8 +508,8 @@ class VGGT:
         ms = 1000.0 * (time.perf_counter() - start)
         self._pred, self._maps = pred, (m0, m1)
         track = pred["track"][0, 1].float().cpu().numpy().astype(np.float64)
-        keep = (pred["vis"][0, 1].float().cpu().numpy() > self.vis_thresh) & \
-            (pred["conf"][0, 1].float().cpu().numpy() > self.conf_thresh)
+        keep = ((pred["vis"][0, 1].float().cpu().numpy() > self.vis_thresh)
+                & (pred["conf"][0, 1].float().cpu().numpy() > self.conf_thresh))
         (nw, nh, pl, pt), (nw1, nh1, pl1, pt1) = (m0, m1)
         H0, W0 = img0.shape[:2]
         H1, W1 = img1.shape[:2]
@@ -544,137 +540,8 @@ class VGGT:
         return out
 
 
-class DeDoDeV2:
-    """DeDoDe v2 ("DeDoDe v2: Analyzing and Improving the DeDoDe Keypoint Detector", Edstedt et al., arXiv 2404.08928: the
-    detector L with the new training recipe; the descriptor B of DeDoDe, 3DV 2023) with the repository's dual-softmax
-    matcher, as its README shows (normalised descriptions, inverse temperature 20, threshold 0.1 -- "increasing threshold ->
-    fewer matches, fewer outliers").  LightGlue is released for SuperPoint, DISK, ALIKED, SIFT and DoG-HardNet only, so there
-    are no LightGlue weights for DeDoDe descriptions: "DeDoDe v2 + LightGlue" cannot be run from released weights, and the
-    rotation-robust DeDoDe of the Steerers paper is method ``steerers``.  Upstream code (Parskatt/DeDoDe) on PYTHONPATH; the
-    images are ImageNet-normalised as the repository's ``read_image`` does, at their own size; ``num_keypoints`` per image
-    (10 000, as the README: see ``steerers``); the keypoints come out normalised and go through the repository's
-    ``to_pixel_coords`` (pixel i at i + 1/2) less ``shift``, the bench counting pixel i at i.
-    ``device="cpu"`` needs CUDA to be hidden (``CUDA_VISIBLE_DEVICES=""``: DeDoDe's keypoint sampler takes its device when it
-    is imported).  ``weights`` is the directory of ``dedode_detector_L_v2.pth`` and ``dedode_descriptor_B.pth``.
-    Environment: EGOMATCH_DEDODE_KEYPOINTS, EGOMATCH_DEDODE_THRESHOLD, EGOMATCH_DEDODE_SHIFT."""
-
-    def __init__(self, weights=None, device="cpu", num_keypoints=None, shift=None):
-        import torch
-        self.torch, self.device = torch, device
-        if device == "cpu":
-            if torch.cuda.is_available():
-                raise RuntimeError("DeDoDe's keypoint sampler is bound to the GPU it sees at import time: run the CPU path with CUDA_VISIBLE_DEVICES=''")
-            torch.set_num_threads(int(os.environ.get("EGOMATCH_CPU_THREADS", "8")))
-        self.num_keypoints = int(num_keypoints or os.environ.get("EGOMATCH_DEDODE_KEYPOINTS", 10000))
-        self.shift = float(os.environ.get("EGOMATCH_DEDODE_SHIFT", 0.5) if shift is None else shift)
-        self.threshold = float(os.environ.get("EGOMATCH_DEDODE_THRESHOLD", 0.1))
-        from DeDoDe import dedode_descriptor_B, dedode_detector_L
-        from DeDoDe.matchers.dual_softmax_matcher import DualSoftMaxMatcher
-        w = weights or os.path.join(os.environ["EGOMATCH_WEIGHTS"], "dedode")
-        load = lambda name: torch.load(os.path.join(w, name), map_location="cpu", weights_only=True)  # noqa: E731  (plain state dicts)
-        self.detector = dedode_detector_L(device=device, weights=load("dedode_detector_L_v2.pth")).eval()
-        self.descriptor = dedode_descriptor_B(device=device, weights=load("dedode_descriptor_B.pth")).eval()
-        self.matcher = DualSoftMaxMatcher()
-
-    def match(self, img0, img1, paths=None):
-        torch = self.torch
-        sync = torch.cuda.synchronize if self.device != "cpu" else (lambda: None)
-        sync()
-        start = time.perf_counter()
-        b0, b1 = Steerers._batch(self, img0), Steerers._batch(self, img1)
-        d0 = self.detector.detect(b0, num_keypoints=self.num_keypoints)
-        d1 = self.detector.detect(b1, num_keypoints=self.num_keypoints)
-        e0 = self.descriptor.describe_keypoints(b0, d0["keypoints"])["descriptions"]
-        e1 = self.descriptor.describe_keypoints(b1, d1["keypoints"])["descriptions"]
-        m0, m1, _ = self.matcher.match(d0["keypoints"], e0, d1["keypoints"], e1, normalize=True, inv_temp=20, threshold=self.threshold)
-        h0, w0 = img0.shape[:2]
-        h1, w1 = img1.shape[:2]
-        m0, m1 = self.matcher.to_pixel_coords(m0, m1, h0, w0, h1, w1)
-        sync()
-        ms = 1000.0 * (time.perf_counter() - start)
-        return ((m0 - self.shift).cpu().numpy().astype(np.float32), (m1 - self.shift).cpu().numpy().astype(np.float32), ms)
-
-
-class RIFT:
-    """RIFT2 ("RIFT2: Speeding-up RIFT with A New Rotation-Invariance Technique", Li, Xu, Hu and Zhang, 2023; RIFT itself:
-    "RIFT: Multi-Modal Image Matching Based on Radiation-Variation Insensitive Feature Transform", IEEE TIP 2020): the
-    handcrafted rotation-invariant descriptor with the parameters of the authors' demo: phase congruency over 4 scales and
-    6 orientations, FAST on the phase-congruency map, the 5 000 strongest keypoints, main orientations on a patch of 96 px,
-    a descriptor of 6 x 6 cells x 6 orientation bins.  The steps follow the authors' MATLAB code (github
-    LJY-RS/RIFT2-multimodal-matching-rotation); the phase congruency is that of the Python port (github
-    canyagmur/RIFT2-multimodal-matching-rotation-python under $EGOMATCH_REPOS/rift2), the rest is the vectorised port of
-    tools/rift_fast.py (the Python port loops over the keypoints and needs about 20 s per 840 x 840 image).  Matching as
-    in the demo (matchFeatures with MaxRatio 1: mutual nearest neighbours under the squared distance, no ratio test); the
-    geometric filter of the demo is left to the pose estimator of the benchmark, as for every other method.
-    ``device="cuda"`` puts the orientation and descriptor step on the GPU (the phase congruency stays on the CPU).
-    Environment: EGOMATCH_RIFT_KEYPOINTS (default 5000), EGOMATCH_RIFT_RATIO (default 1 = none)."""
-
-    def __init__(self, weights=None, device="cpu", **_):
-        import torch
-        self.device = "cuda" if device == "cuda" and torch.cuda.is_available() else "cpu"
-        torch.set_num_threads(int(os.environ.get("EGOMATCH_CPU_THREADS", "4")))
-        root = os.path.join(os.environ.get("EGOMATCH_REPOS", "/data/egomatch_work/repos"), "rift2")
-        if root not in sys.path:
-            sys.path.append(root)                                     # the phase congruency imports ``src.phase_congruency``
-        from rift_fast import RIFT2 as Port
-        self.port = Port(self.device, npt=int(os.environ.get("EGOMATCH_RIFT_KEYPOINTS", 5000)))
-        self.ratio = float(os.environ.get("EGOMATCH_RIFT_RATIO", 1.0))
-
-    def match(self, img0, img1, paths=None):
-        start = time.perf_counter()
-        gray = [cv2.cvtColor(img, cv2.COLOR_RGB2GRAY) if img.ndim == 3 else img for img in (img0, img1)]
-        (k0, d0), (k1, d1) = (self.port.run(g) for g in gray)
-        if len(d0) == 0 or len(d1) == 0:
-            return np.zeros((0, 2), np.float32), np.zeros((0, 2), np.float32), 1000.0 * (time.perf_counter() - start)
-        if self.ratio >= 1.0:
-            matches = cv2.BFMatcher(cv2.NORM_L2, crossCheck=True).match(d0, d1)
-        else:                                                         # the Python port's demo: one direction, ratio test
-            matches = [m for m, n in cv2.BFMatcher(cv2.NORM_L2).knnMatch(d0, d1, k=2) if m.distance < self.ratio * n.distance]
-        idx0, idx1 = [m.queryIdx for m in matches], [m.trainIdx for m in matches]
-        return k0[idx0].reshape(-1, 2), k1[idx1].reshape(-1, 2), 1000.0 * (time.perf_counter() - start)
-
-
-class MatchAnything:
-    """MatchAnything ("MatchAnything: Universal Cross-Modality Image Matching with Large-Scale Pre-Training", He et al.,
-    TPAMI 2026): ELoFTR with the universal feature extractor, released as zju-community/matchanything_eloftr in the Hugging
-    Face transformers format (architecture EfficientLoFTRForKeypointMatching), run through the transformers model and image
-    processor as the model card shows: both images are resized to 832 x 832 and turned grayscale by the processor; the
-    matches of the coarse level (threshold 0.2) are refined and mapped back to the pixels of the original images
-    (``post_process_keypoint_matching``).  ``weights`` is the directory of config.json, model.safetensors and
-    preprocessor_config.json; the environment needs transformers >= 4.56 (the model card asks for a commit whose fix is
-    in every later release)."""
-
-    def __init__(self, weights=None, device="cuda", **_):
-        import torch
-        from transformers import AutoImageProcessor, AutoModelForKeypointMatching
-        self.torch, self.device = torch, device
-        if device == "cpu":
-            torch.set_num_threads(int(os.environ.get("EGOMATCH_CPU_THREADS", "8")))
-        folder = weights or os.path.join(os.environ["EGOMATCH_WEIGHTS"], "matchanything")
-        self.processor = AutoImageProcessor.from_pretrained(folder)
-        self.model = AutoModelForKeypointMatching.from_pretrained(folder).eval().to(device)
-
-    def match(self, img0, img1, paths=None):
-        torch = self.torch
-        from PIL import Image
-        images = [Image.fromarray(np.ascontiguousarray(img)) for img in (img0, img1)]
-        inputs = self.processor(images, return_tensors="pt").to(self.device)
-        sync = torch.cuda.synchronize if self.device != "cpu" else (lambda: None)
-        sync()
-        start = time.perf_counter()
-        with torch.inference_mode():
-            outputs = self.model(**inputs)
-        sync()
-        ms = 1000.0 * (time.perf_counter() - start)
-        sizes = [[(im.height, im.width) for im in images]]
-        results = self.processor.post_process_keypoint_matching(outputs, sizes, threshold=0.2)
-        k0, k1 = (np.asarray(x.detach().cpu().numpy(), np.float32).reshape(-1, 2) for x in (results[0]["keypoints0"], results[0]["keypoints1"]))
-        return k0, k1, ms
-
-
 METHODS = {"mast3r": Mast3R, "dune_mast3r": Mast3R, "romav2": RoMaV2, "omniglue": OmniGlue, "steerers": Steerers,
-           "affsteer": AffSteerers, "affsteer_b": AffSteerers, "loma": LoMa, "loma_r": LoMa, "vggt": VGGT,
-           "dedode": DeDoDeV2, "rift": RIFT, "matchanything": MatchAnything}
+           "affsteer": AffSteerers, "affsteer_b": AffSteerers, "loma": LoMa, "loma_r": LoMa, "vggt": VGGT}
 VARIANTS = {"mast3r": "mast3r", "dune_mast3r": "dune", "loma": "b", "loma_r": "r",        # methods that take ``variant``
             "affsteer": "equi_G", "affsteer_b": "equi_B"}
 
@@ -775,16 +642,6 @@ def main():
             if (n + 1) % 20 == 0 or n == len(pairs) - 1:
                 print(f"{n + 1}/{len(pairs)} pairs", flush=True)
     print("wrote", out)
-    total = errors = empty = 0                                             # a run that wrote no matches must be seen (2026-12-06: VGGT's
-    for line in open(out):                                                 # visibility was thresholded at 20 instead of 0.2)
-        try:
-            r = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        total += 1
-        errors += "error" in r
-        empty += "error" not in r and not r.get("kpts0")
-    print(f"summary: {total} records in {out.name}, {errors} errors, {empty} without matches", flush=True)
     if str(getattr(engine, "device", "")) != "cpu":                                 # the light lane bounds this number
         try:
             if torch.cuda.is_available():

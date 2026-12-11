@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# 2026-12-10 01:45 (zcode): split in two for the parallel follow-ups on both cards: this file keeps the MegaDepth and ScanNet extreme rolls,
+# job 267 TUM and the endoscopy simulation.  Lane aux (the dispatcher moves it there when 251 has finished); the release of 254 is gone.
+# 253_xcross_extremes: the extreme-roll benchmark of jobs 202 + 206 with the cross-read-out model of jobs 250 / 251
+# (runs/s3x_cross_512x640): SP+LG, ELoFTR and RoMa plain, behind the model's own de-roll and behind the exact roll
+# (upper bound) -> results/bench/extremex_cross_<bench>.  About 2.5 h.  Lane gpu1; waits in queue/hold/ until 252
+# releases it; releases 254 (trajectories) at its end.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_REPOS:-${EGOMATCH_WORKSPACE}/repos}" OMP_NUM_THREADS=2
+Q="${EGOMATCH_WORKSPACE}/queue"
+RUN=s3x_cross_512x640
+TAG=cross
+CKPT="${EGOMATCH_RUNS}/${RUN}/checkpoint_step0040000.pt"
+egomatch_wait_file "${CKPT}" 604800 || { echo "the final checkpoint of ${RUN} did not appear within a week: not started"; exit 1; }
+ck="${EGOMATCH_RUNS}/_zcode_ckpt_${TAG}_extremes.pt"          # a private name: no other job deletes it
+cp "${CKPT}" "${ck}"
+echo "=== extreme rolls with ${CKPT}  $(date '+%F %T')"
+A="raw deroll_model deroll_oracle"
+failed=0
+python tools/run_bench.py --bench megadepth1500 --root "${EGOMATCH_DATA}/megadepth_1500" --step 20 --roma-variant outdoor \
+    --methods sp_lg eloftr roma --arms ${A} --roll 90 135 180 --epihdec "${ck}" --workers 3 \
+    --out "${EGOMATCH_RESULTS}/bench/extremex_${TAG}_megadepth1500" || { echo "megadepth failed"; failed=1; }
+python tools/run_bench.py --bench scannet1500 --root "${EGOMATCH_DATA}/scannet_1500" --step 10 --roma-variant indoor \
+    --methods sp_lg eloftr roma --arms ${A} --roll 90 135 180 --epihdec "${ck}" --workers 3 \
+    --out "${EGOMATCH_RESULTS}/bench/extremex_${TAG}_scannet1500" || { echo "scannet failed"; failed=1; }
+rm -f "${ck}"
+if (( failed > 0 )); then
+    echo "=== a benchmark failed: exiting with an error so that the watchdog requeues this job (it resumes)  $(date '+%F %T')"
+    exit 1
+fi
+echo "=== done  $(date '+%F %T')"

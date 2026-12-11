@@ -200,12 +200,18 @@ def mma(kpts0, kpts1, uv1, reliable, thresholds=(1.0, 2.0, 3.0, 5.0)):
 # homography
 # ---------------------------------------------------------------------------
 
-def estimate_homography(kpts0, kpts1, thresh_px=1.0):
+def estimate_homography(kpts0, kpts1, thresh_px=1.0, return_inliers=False):
+    """MAGSAC homography (1 px); with ``return_inliers`` also the number of its inliers -- the quantity a selection
+    between two matchings of a planar pair can compare (run_bench.py selection arms, the rotation search)."""
     if len(kpts0) < 4:
-        return None
-    H, _ = cv2.findHomography(np.asarray(kpts0, np.float64), np.asarray(kpts1, np.float64), cv2.USAC_MAGSAC, thresh_px,
-                              maxIters=10000, confidence=0.99999)
-    return None if H is None else H
+        return (None, 0) if return_inliers else None
+    H, mask = cv2.findHomography(np.asarray(kpts0, np.float64), np.asarray(kpts1, np.float64), cv2.USAC_MAGSAC, thresh_px,
+                                 maxIters=10000, confidence=0.99999)
+    if H is None:
+        return (None, 0) if return_inliers else None
+    if return_inliers:
+        return H, int(np.sum(mask)) if mask is not None else len(kpts0)
+    return H
 
 
 def homography_error(H_est, H_gt, h, w):

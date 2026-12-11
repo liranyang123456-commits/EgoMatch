@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# 262_main2x_7s_hp (2026-12-10 00:50 (zcode)): job 245's check with more pairs on the last two benchmarks of the main table --
+# 7-Scenes with 60 pairs a scene (420; the table uses 30 = 210) and HPatches with every 4th pair (145; the table uses every
+# 8th = 73), rolls 0 and 60, SIFT, SP+LG, ELoFTR and RoMa: plain, SIFT bootstrap, exact roll (upper bound) and the model
+# arms (homography-only pairs have no attention-bias arm), with the FINAL model -> results/bench/final2_7scenes,
+# results/bench/final2_hpatches and results/report_final2.  About 3 h.  Lane gpu2 (slot A of the training of job 247) after 261.
+set -uo pipefail
+# an optional job: between 2026-12-10 21:30 and 2026-12-11 04:30 the card belongs to the follow-ups of the
+# cross study, so it is not started then (exit 0; delete its status file to run it later)
+now=$(date +%s)
+if (( now > $(date -d '2026-12-10 21:30' +%s) && now < $(date -d '2026-12-11 04:30' +%s) )); then
+    echo "not started: the card belongs to the follow-ups of the cross study until 2026-12-11 04:30"
+    exit 0
+fi
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_REPOS:-${EGOMATCH_WORKSPACE}/repos}" OMP_NUM_THREADS=2
+CKPT="${EGOMATCH_RUNS}/s3_indoor_512x640/checkpoint_step0040000.pt"
+D="${EGOMATCH_DATA}"; B="${EGOMATCH_RESULTS}/bench"
+ck="${EGOMATCH_RUNS}/_zcode_ckpt_262_main2x.pt"     # a private name: no other job deletes it
+cp "${CKPT}" "${ck}" || { echo "the checkpoint of the final model is missing"; exit 1; }
+METHODS="sift sp_lg eloftr roma"
+ARMS="deroll_model warp_model bias_model"
+failed=0
+echo "=== final2: 7scenes (rolls 0 60)  $(date '+%F %T')"
+python tools/run_bench.py --bench 7scenes --root "${D}/7scenes" --roma-variant indoor --per-scene 60\
+        --methods ${METHODS} --arms raw deroll_sift deroll_oracle ${ARMS} --roll 0 60 --epihdec "${ck}" --workers 6\
+        --out "${B}/final2_7scenes" || { echo "bench 7scenes failed"; failed=$(( failed + 1 )); }
+echo "=== final2: hpatches (rolls 0 60)  $(date '+%F %T')"
+python tools/run_bench.py --bench hpatches --root "${D}/hpatches/extracted" --roma-variant outdoor --split all --step 4\
+        --methods ${METHODS} --arms raw deroll_sift deroll_oracle deroll_model warp_model --roll 0 60 --epihdec "${ck}" --workers 6\
+        --out "${B}/final2_hpatches" || { echo "bench hpatches failed"; failed=$(( failed + 1 )); }
+rm -f "${ck}"
+echo "=== report  $(date '+%F %T')"
+python tools/bench_report.py --results "${EGOMATCH_RESULTS}/bench" --only final2_\
+        --out "${EGOMATCH_RESULTS}/report_final2" || true
+if (( failed > 0 )); then
+    echo "=== benchmarks failed: exiting with an error so that the watchdog requeues this job (it resumes)  $(date '+%F %T')"
+    exit 1
+fi
+echo "=== done  $(date '+%F %T')"

@@ -1,0 +1,482 @@
+{
+ "bonn_c247": {
+  "records": 72600,
+  "complete_vs_summary": true,
+  "file": "bonn_c247.csv.gz"
+ },
+ "c247_scared0": {
+  "records": 3564,
+  "complete_vs_summary": true,
+  "file": "c247_scared0.csv.gz"
+ },
+ "c247_scaredroll_fp32": {
+  "records": 6804,
+  "complete_vs_summary": true,
+  "file": "c247_scaredroll_fp32.csv.gz"
+ },
+ "c247x5_7s": {
+  "records": 2100,
+  "complete_vs_summary": true,
+  "file": "c247x5_7s.csv.gz"
+ },
+ "c247x5_md": {
+  "records": 4500,
+  "complete_vs_summary": true,
+  "file": "c247x5_md.csv.gz"
+ },
+ "c247x5_sim": {
+  "records": 4500,
+  "complete_vs_summary": true,
+  "file": "c247x5_sim.csv.gz"
+ },
+ "c247x5_sn": {
+  "records": 4500,
+  "complete_vs_summary": true,
+  "file": "c247x5_sn.csv.gz"
+ },
+ "c247x5_tum": {
+  "records": 3600,
+  "complete_vs_summary": true,
+  "file": "c247x5_tum.csv.gz"
+ },
+ "c247x_7s": {
+  "records": 4550,
+  "complete_vs_summary": true,
+  "file": "c247x_7s.csv.gz"
+ },
+ "c247x_7s_r0": {
+  "records": 910,
+  "complete_vs_summary": true,
+  "file": "c247x_7s_r0.csv.gz"
+ },
+ "c247x_hp": {
+  "records": 9636,
+  "complete_vs_summary": true,
+  "file": "c247x_hp.csv.gz"
+ },
+ "c247x_md_a": {
+  "records": 3900,
+  "complete_vs_summary": true,
+  "file": "c247x_md_a.csv.gz"
+ },
+ "c247x_md_b": {
+  "records": 5850,
+  "complete_vs_summary": true,
+  "file": "c247x_md_b.csv.gz"
+ },
+ "c247x_md_r0": {
+  "records": 1950,
+  "complete_vs_summary": true,
+  "file": "c247x_md_r0.csv.gz"
+ },
+ "c247x_sim_a": {
+  "records": 3900,
+  "complete_vs_summary": true,
+  "file": "c247x_sim_a.csv.gz"
+ },
+ "c247x_sim_b": {
+  "records": 5850,
+  "complete_vs_summary": true,
+  "file": "c247x_sim_b.csv.gz"
+ },
+ "c247x_sim_r0": {
+  "records": 1950,
+  "complete_vs_summary": true,
+  "file": "c247x_sim_r0.csv.gz"
+ },
+ "c247x_sn_a": {
+  "records": 3900,
+  "complete_vs_summary": true,
+  "file": "c247x_sn_a.csv.gz"
+ },
+ "c247x_sn_b": {
+  "records": 5850,
+  "complete_vs_summary": true,
+  "file": "c247x_sn_b.csv.gz"
+ },
+ "c247x_sn_r0": {
+  "records": 1950,
+  "complete_vs_summary": true,
+  "file": "c247x_sn_r0.csv.gz"
+ },
+ "c247x_tum_a": {
+  "records": 3120,
+  "complete_vs_summary": true,
+  "file": "c247x_tum_a.csv.gz"
+ },
+ "c247x_tum_b": {
+  "records": 4680,
+  "complete_vs_summary": true,
+  "file": "c247x_tum_b.csv.gz"
+ },
+ "c247x_tum_r0": {
+  "records": 1560,
+  "complete_vs_summary": true,
+  "file": "c247x_tum_r0.csv.gz"
+ },
+ "db_anchor_7s": {
+  "records": 1680,
+  "complete_vs_summary": true,
+  "file": "db_anchor_7s.csv.gz"
+ },
+ "db_anchor_hp": {
+  "records": 696,
+  "complete_vs_summary": true,
+  "file": "db_anchor_hp.csv.gz"
+ },
+ "db_anchor_md_a": {
+  "records": 1800,
+  "complete_vs_summary": true,
+  "file": "db_anchor_md_a.csv.gz"
+ },
+ "db_anchor_md_b": {
+  "records": 1800,
+  "complete_vs_summary": true,
+  "file": "db_anchor_md_b.csv.gz"
+ },
+ "db_anchor_sim": {
+  "records": 3600,
+  "complete_vs_summary": true,
+  "file": "db_anchor_sim.csv.gz"
+ },
+ "db_anchor_sn_a": {
+  "records": 1800,
+  "complete_vs_summary": true,
+  "file": "db_anchor_sn_a.csv.gz"
+ },
+ "db_anchor_sn_b": {
+  "records": 1800,
+  "complete_vs_summary": true,
+  "file": "db_anchor_sn_b.csv.gz"
+ },
+ "db_anchor_tum": {
+  "records": 2880,
+  "complete_vs_summary": true,
+  "file": "db_anchor_tum.csv.gz"
+ },
+ "db_ecc_7s": {
+  "records": 1680,
+  "complete_vs_summary": true,
+  "file": "db_ecc_7s.csv.gz"
+ },
+ "db_ecc_hp": {
+  "records": 696,
+  "complete_vs_summary": true,
+  "file": "db_ecc_hp.csv.gz"
+ },
+ "db_ecc_md_a": {
+  "records": 1800,
+  "complete_vs_summary": true,
+  "file": "db_ecc_md_a.csv.gz"
+ },
+ "db_ecc_md_b": {
+  "records": 1800,
+  "complete_vs_summary": true,
+  "file": "db_ecc_md_b.csv.gz"
+ },
+ "db_ecc_sim": {
+  "records": 3600,
+  "complete_vs_summary": true,
+  "file": "db_ecc_sim.csv.gz"
+ },
+ "db_ecc_sn_a": {
+  "records": 1800,
+  "complete_vs_summary": true,
+  "file": "db_ecc_sn_a.csv.gz"
+ },
+ "db_ecc_sn_b": {
+  "records": 1800,
+  "complete_vs_summary": true,
+  "file": "db_ecc_sn_b.csv.gz"
+ },
+ "db_ecc_tum": {
+  "records": 2880,
+  "complete_vs_summary": true,
+  "file": "db_ecc_tum.csv.gz"
+ },
+ "db_geocalib_7s": {
+  "records": 1680,
+  "complete_vs_summary": true,
+  "file": "db_geocalib_7s.csv.gz"
+ },
+ "db_geocalib_hp": {
+  "records": 696,
+  "complete_vs_summary": true,
+  "file": "db_geocalib_hp.csv.gz"
+ },
+ "db_geocalib_md_a": {
+  "records": 1800,
+  "complete_vs_summary": true,
+  "file": "db_geocalib_md_a.csv.gz"
+ },
+ "db_geocalib_md_b": {
+  "records": 1800,
+  "complete_vs_summary": true,
+  "file": "db_geocalib_md_b.csv.gz"
+ },
+ "db_geocalib_sim": {
+  "records": 3600,
+  "complete_vs_summary": true,
+  "file": "db_geocalib_sim.csv.gz"
+ },
+ "db_geocalib_sn_a": {
+  "records": 1800,
+  "complete_vs_summary": true,
+  "file": "db_geocalib_sn_a.csv.gz"
+ },
+ "db_geocalib_sn_b": {
+  "records": 1800,
+  "complete_vs_summary": true,
+  "file": "db_geocalib_sn_b.csv.gz"
+ },
+ "db_geocalib_tum": {
+  "records": 2880,
+  "complete_vs_summary": true,
+  "file": "db_geocalib_tum.csv.gz"
+ },
+ "db_ours_7s": {
+  "records": 5460,
+  "complete_vs_summary": true,
+  "file": "db_ours_7s.csv.gz"
+ },
+ "db_ours_hp": {
+  "records": 2262,
+  "complete_vs_summary": true,
+  "file": "db_ours_hp.csv.gz"
+ },
+ "db_ours_md_a": {
+  "records": 5850,
+  "complete_vs_summary": true,
+  "file": "db_ours_md_a.csv.gz"
+ },
+ "db_ours_md_b": {
+  "records": 5850,
+  "complete_vs_summary": true,
+  "file": "db_ours_md_b.csv.gz"
+ },
+ "db_ours_sim": {
+  "records": 11700,
+  "complete_vs_summary": true,
+  "file": "db_ours_sim.csv.gz"
+ },
+ "db_ours_sn_a": {
+  "records": 5850,
+  "complete_vs_summary": true,
+  "file": "db_ours_sn_a.csv.gz"
+ },
+ "db_ours_sn_b": {
+  "records": 5850,
+  "complete_vs_summary": true,
+  "file": "db_ours_sn_b.csv.gz"
+ },
+ "db_ours_tum": {
+  "records": 9360,
+  "complete_vs_summary": true,
+  "file": "db_ours_tum.csv.gz"
+ },
+ "final3_7scenes": {
+  "records": 24360,
+  "complete_vs_summary": true,
+  "file": "final3_7scenes.csv.gz"
+ },
+ "final3_egodeform": {
+  "records": 17400,
+  "complete_vs_summary": true,
+  "file": "final3_egodeform.csv.gz"
+ },
+ "final3_egodeform_rep": {
+  "records": 17400,
+  "complete_vs_summary": true,
+  "file": "final3_egodeform_rep.csv.gz"
+ },
+ "final3_hpatches": {
+  "records": 6716,
+  "complete_vs_summary": true,
+  "file": "final3_hpatches.csv.gz"
+ },
+ "final3_megadepth1500": {
+  "records": 29000,
+  "complete_vs_summary": true,
+  "file": "final3_megadepth1500.csv.gz"
+ },
+ "final3_scannet1500": {
+  "records": 29000,
+  "complete_vs_summary": true,
+  "file": "final3_scannet1500.csv.gz"
+ },
+ "final3_tum": {
+  "records": 27840,
+  "complete_vs_summary": true,
+  "file": "final3_tum.csv.gz"
+ },
+ "final4_7scenes": {
+  "records": 24360,
+  "complete_vs_summary": true,
+  "file": "final4_7scenes.csv.gz"
+ },
+ "final4_egodeform": {
+  "records": 17400,
+  "complete_vs_summary": true,
+  "file": "final4_egodeform.csv.gz"
+ },
+ "final4_hpatches": {
+  "records": 6716,
+  "complete_vs_summary": true,
+  "file": "final4_hpatches.csv.gz"
+ },
+ "final4_megadepth1500": {
+  "records": 29000,
+  "complete_vs_summary": true,
+  "file": "final4_megadepth1500.csv.gz"
+ },
+ "final4_scannet1500": {
+  "records": 29000,
+  "complete_vs_summary": true,
+  "file": "final4_scannet1500.csv.gz"
+ },
+ "final4_tum": {
+  "records": 27840,
+  "complete_vs_summary": true,
+  "file": "final4_tum.csv.gz"
+ },
+ "fm_vggt_roll_7scenes": {
+  "records": 3780,
+  "complete_vs_summary": true,
+  "file": "fm_vggt_roll_7scenes.csv.gz"
+ },
+ "fm_vggt_roll_egodeform": {
+  "records": 8100,
+  "complete_vs_summary": true,
+  "file": "fm_vggt_roll_egodeform.csv.gz"
+ },
+ "fm_vggt_roll_md1500": {
+  "records": 16200,
+  "complete_vs_summary": true,
+  "file": "fm_vggt_roll_md1500.csv.gz"
+ },
+ "fm_vggt_roll_scannet1500": {
+  "records": 8100,
+  "complete_vs_summary": true,
+  "file": "fm_vggt_roll_scannet1500.csv.gz"
+ },
+ "kitti_c247": {
+  "records": 39600,
+  "complete_vs_summary": true,
+  "file": "kitti_c247.csv.gz"
+ },
+ "roll_7scenes": {
+  "records": 15540,
+  "complete_vs_summary": true,
+  "file": "roll_7scenes.csv.gz"
+ },
+ "roll_egodeform": {
+  "records": 48600,
+  "complete_vs_summary": true,
+  "file": "roll_egodeform.csv.gz"
+ },
+ "roll_hpatches": {
+  "records": 24360,
+  "complete_vs_summary": true,
+  "file": "roll_hpatches.csv.gz"
+ },
+ "roll_md1500": {
+  "records": 99000,
+  "complete_vs_summary": true,
+  "file": "roll_md1500.csv.gz"
+ },
+ "roll_scannet1500": {
+  "records": 33300,
+  "complete_vs_summary": true,
+  "file": "roll_scannet1500.csv.gz"
+ },
+ "roll_tum": {
+  "records": 25200,
+  "complete_vs_summary": true,
+  "file": "roll_tum.csv.gz"
+ },
+ "rs2_roll_hpatches": {
+  "records": 2088,
+  "complete_vs_summary": true,
+  "file": "rs2_roll_hpatches.csv.gz"
+ },
+ "sel247_7s": {
+  "records": 24360,
+  "complete_vs_summary": true,
+  "file": "sel247_7s.csv.gz"
+ },
+ "sel247_hp": {
+  "records": 10092,
+  "complete_vs_summary": true,
+  "file": "sel247_hp.csv.gz"
+ },
+ "sel247_md_a": {
+  "records": 26100,
+  "complete_vs_summary": true,
+  "file": "sel247_md_a.csv.gz"
+ },
+ "sel247_md_b": {
+  "records": 26100,
+  "complete_vs_summary": true,
+  "file": "sel247_md_b.csv.gz"
+ },
+ "sel247_sim_a": {
+  "records": 26100,
+  "complete_vs_summary": true,
+  "file": "sel247_sim_a.csv.gz"
+ },
+ "sel247_sim_b": {
+  "records": 26100,
+  "complete_vs_summary": true,
+  "file": "sel247_sim_b.csv.gz"
+ },
+ "sel247_sn_a": {
+  "records": 26100,
+  "complete_vs_summary": true,
+  "file": "sel247_sn_a.csv.gz"
+ },
+ "sel247_sn_b": {
+  "records": 15603,
+  "complete_vs_summary": false,
+  "file": "sel247_sn_b.csv.gz"
+ },
+ "sel247_tum_a": {
+  "records": 20880,
+  "complete_vs_summary": true,
+  "file": "sel247_tum_a.csv.gz"
+ },
+ "sel247_tum_b": {
+  "records": 20880,
+  "complete_vs_summary": true,
+  "file": "sel247_tum_b.csv.gz"
+ },
+ "simfull_c247_both_near": {
+  "records": 17400,
+  "complete_vs_summary": true,
+  "file": "simfull_c247_both_near.csv.gz"
+ },
+ "simfull_c247_both_wide": {
+  "records": 14790,
+  "complete_vs_summary": true,
+  "file": "simfull_c247_both_wide.csv.gz"
+ },
+ "simfull_c247_tis_near": {
+  "records": 18560,
+  "complete_vs_summary": true,
+  "file": "simfull_c247_tis_near.csv.gz"
+ },
+ "simfull_c247_tis_wide": {
+  "records": 15776,
+  "complete_vs_summary": true,
+  "file": "simfull_c247_tis_wide.csv.gz"
+ },
+ "stmis_c247": {
+  "records": 26400,
+  "complete_vs_summary": true,
+  "file": "stmis_c247.csv.gz"
+ },
+ "yfcc_c247_buckingham_palace": {
+  "records": 54810,
+  "complete_vs_summary": true,
+  "file": "yfcc_c247_buckingham_palace.csv.gz"
+ }
+}

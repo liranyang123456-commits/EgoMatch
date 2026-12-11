@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# 904_fill_traj135_b (2026-12-10 01:45 (zcode)): the trajectory benchmark of job 206b at another roll -- the final model
+# (runs/s3_indoor_512x640/checkpoint_step0040000.pt), roll 135, the three walking sequences (stride 3); SP+LG and ELoFTR; plain,
+# own de-roll, exact roll (upper bound); poses dumped and chained with tools/traj_bench.py -> results/bench/trajs_r135_<sequence>
+# and results/report_trajs_r135_<sequence>.json.  A filler: it runs in lane gpu3, the second side slot of the
+# training of job 247 (one job at a time), so the card is busy while a cross training runs on the other one.  About 1.4 h.
+set -uo pipefail
+# an optional job: between 2026-12-10 21:30 and 2026-12-11 04:30 the card belongs to the follow-ups of the
+# cross study, so it is not started then (exit 0; delete its status file to run it later)
+now=$(date +%s)
+if (( now > $(date -d '2026-12-10 21:30' +%s) && now < $(date -d '2026-12-11 04:30' +%s) )); then
+    echo "not started: the card belongs to the follow-ups of the cross study until 2026-12-11 04:30"
+    exit 0
+fi
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_REPOS:-${EGOMATCH_WORKSPACE}/repos}" OMP_NUM_THREADS=2 EGOMATCH_DUMP_POSES=1
+CKPT="${EGOMATCH_RUNS}/s3_indoor_512x640/checkpoint_step0040000.pt"
+ROLL=135
+ck="${EGOMATCH_RUNS}/_zcode_ckpt_final_traj${ROLL}_b.pt"     # a private name: no other job deletes it
+cp "${CKPT}" "${ck}" || { echo "the checkpoint of the final model is missing"; exit 1; }
+echo "=== trajectories with the final model at roll ${ROLL}  $(date '+%F %T')"
+failed=0
+for spec in "freiburg3_walking_halfsphere 3" "freiburg3_walking_rpy 3" "freiburg3_walking_xyz 3"; do
+    seq="${spec% *}"; stride="${spec#* }"
+    out="${EGOMATCH_RESULTS}/bench/trajs_r${ROLL}_${seq}"
+    echo "=== ${seq} (stride ${stride}, roll ${ROLL})  $(date '+%F %T')"
+python tools/run_bench.py --bench tum --root "${EGOMATCH_DATA}/tum_rgbd" --sequences "${seq}"\
+            --strides "${stride}" --per-stride 0 --methods sp_lg eloftr --arms raw deroll_model deroll_oracle\
+            --roll "${ROLL}" --epihdec "${ck}" --workers 3 --out "${out}"\
+            || { echo "trajectory pairs of ${seq} failed"; failed=1; }
+python tools/traj_bench.py --records "${out}/records.jsonl"\
+            --root "${EGOMATCH_DATA}/tum_rgbd" --json "${EGOMATCH_RESULTS}/report_trajs_r${ROLL}_${seq}.json"\
+            || { echo "chaining ${seq} failed"; failed=1; }
+done
+rm -f "${ck}"
+if (( failed > 0 )); then
+    echo "=== a sequence failed: exiting with an error so that the watchdog requeues this job (it resumes)  $(date '+%F %T')"
+    exit 1
+fi
+echo "=== done  $(date '+%F %T')"

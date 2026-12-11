@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# 014_ext_steerers: Steerers (CVPR 2024) on every benchmark, in its own virtual environment (job 011c_env_steerers), on
+# the pairs the jobs 105-107 export (tools/bench_export.py -> tools/external_match.py -> tools/bench_import.py; the
+# records join the <bench>_ext runs under the method name steerers).  Setting: DeDoDe-L detector, steered DeDoDe-B
+# descriptor with eight turns (the one the README recommends), 2048 keypoints per image (EGOMATCH_STEERERS_* changes
+# it).  DEVICE (default cuda) names the device; EGOMATCH_CUDA_CAP_GB bounds the memory of this process.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+W="${EGOMATCH_WORKSPACE}"
+R="${EGOMATCH_REPOS}/rotation-steerers"
+PY_MAIN="${W}/.venv/bin/python"
+PY_EXT="${W}/venvs/steerers/bin/python"
+METHOD="${METHOD:-steerers}"
+DEVICE="${DEVICE:-cuda}"
+export PYTHONPATH="${R}:${R}/DeDoDe:${PYTHONPATH:-}"
+if [[ "${DEVICE}" == "cuda" ]]; then export EGOMATCH_CUDA_CAP_GB="${EGOMATCH_CUDA_CAP_GB:-4}"; else export CUDA_VISIBLE_DEVICES=""; fi
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}" EGOMATCH_CPU_THREADS="${EGOMATCH_CPU_THREADS:-8}"
+cd "${W}"
+[[ -s "${EGOMATCH_WEIGHTS}/steerers/B_SO2_Spread_steerer_setting_B.pth" && -x "${PY_EXT}" ]] || { echo "Steerers environment / weights missing (job 011c)"; exit 1; }
+for bench in ${BENCHES:-scannet1500 megadepth1500 hpatches tum egodeform 7scenes}; do
+    case "${bench}" in
+        scannet1500) root="${EGOMATCH_DATA}/scannet_1500"; extra=(--step "${STEP:-1}") ;;
+        megadepth1500) root="${EGOMATCH_DATA}/megadepth_1500"; extra=(--step "${STEP:-1}") ;;
+        hpatches) root="${EGOMATCH_DATA}/hpatches/extracted"; extra=(--split all --step "${STEP:-1}") ;;
+        tum) root="${EGOMATCH_DATA}/tum_rgbd"; extra=(--per-stride 50) ;;
+        egodeform) root="${EGOMATCH_DATA}/egodeform_stride16"; extra=() ;;      # held-out scenes, chained observed flow
+        7scenes) egomatch_wait_file "${EGOMATCH_DATA}/7scenes/.complete" 14400 || { echo "7-Scenes not complete: skipped"; continue; }; root="${EGOMATCH_DATA}/7scenes"; extra=(--per-scene 100) ;;
+        *) echo "unknown bench ${bench}" >&2; continue ;;
+    esac
+    dump="${EGOMATCH_RESULTS}/export/${bench}"
+    mkdir -p "${EGOMATCH_RESULTS}/export" "${EGOMATCH_RESULTS}/external"
+    [[ -s "${dump}/pairs.jsonl" ]] || {
+        echo "=== ${METHOD}: ${bench}  export  $(date '+%F %T')"
+        "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_export.py" --bench "${bench}" --root "${root}" "${extra[@]}" --roll 0 --out "${dump}" || continue; }
+    echo "=== ${METHOD}: ${bench}  match  $(date '+%F %T')"
+    "${PY_EXT}" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${dump}" --method "${METHOD}" --device "${DEVICE}" \
+        --out "${EGOMATCH_RESULTS}/external/${bench}_${METHOD}.jsonl" 2>&1 | grep -v "Warning\|warn" | tail -n 3
+    echo "=== ${METHOD}: ${bench}  evaluate  $(date '+%F %T')"
+    "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_import.py" --dump "${dump}" --matches "${EGOMATCH_RESULTS}/external/${bench}_${METHOD}.jsonl" \
+        --run "${EGOMATCH_RESULTS}/bench/${bench}_ext" 2>&1 | tail -n 4
+done

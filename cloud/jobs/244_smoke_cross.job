@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# 244_smoke_cross (2026-12-10 00:50 (zcode)): do the queued follow-ups of the cross study run with a cross-read-out checkpoint?
+# Eight links of freiburg2_desk at rolls 0 and 60 with the newest complete checkpoint of job 247, four matchers, every arm,
+# then the chaining: the commands of jobs 241 / 242 / 243 at a smaller size.  The outputs are deleted at the end.
+# Lane gpu2, a few minutes.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_REPOS:-${EGOMATCH_WORKSPACE}/repos}" OMP_NUM_THREADS=2
+export EGOMATCH_DUMP_POSES=1
+src=""; for f in $(ls -1 "${EGOMATCH_RUNS}/s3x_cross_from_abl"/checkpoint_step*.pt | sort); do
+    age=$(( $(date +%s) - $(stat -c %Y "${f}") )); (( age > 90 )) && src="${f}"          # the newest one that is complete
+done
+[[ -n "${src}" ]] || { echo "no complete checkpoint of job 247"; exit 1; }
+ck="${EGOMATCH_RUNS}/_zcode_ckpt_smoke_cross.pt"; cp "${src}" "${ck}"
+echo "=== checkpoint ${src}  $(date '+%F %T')"
+out="${EGOMATCH_RESULTS}/bench/_smoke_crossfromabl_tum"; js="${EGOMATCH_RESULTS}/_smoke_traj_crossfromabl.json"
+rm -rf "${out}" "${js}"
+python tools/run_bench.py --bench tum --root "${EGOMATCH_DATA}/tum_rgbd" --sequences freiburg2_desk\
+        --strides 5 --per-stride 0 --max-pairs 8 --methods sift sp_lg eloftr roma\
+        --arms raw deroll_sift deroll_oracle deroll_model warp_model bias_model --roll 0 60 --epihdec "${ck}" --workers 2\
+        --out "${out}" || { echo "SMOKE FAILED: run_bench"; rm -rf "${out}" "${js}" "${ck}"; exit 1; }
+python tools/traj_bench.py --records "${out}/records.jsonl"\
+        --root "${EGOMATCH_DATA}/tum_rgbd" --json "${js}" || { echo "SMOKE FAILED: traj_bench"; rm -rf "${out}" "${js}" "${ck}"; exit 1; }
+echo "=== smoke output"; ls "${out}" | head -n 12; wc -l "${out}/records.jsonl"; head -c 1500 "${js}"; echo
+rm -rf "${out}" "${js}" "${ck}"
+echo "=== smoke done  $(date '+%F %T')"

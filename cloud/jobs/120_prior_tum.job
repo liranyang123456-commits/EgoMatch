@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# 120_prior_tum: oracle prior study on TUM RGB-D (static + dynamic sequences, three strides).  The same ego-flow
+# prior is used two ways for every matcher: RGB warp of image 1 into the frame of image 0 (matches mapped back) and,
+# for EfficientLoFTR, an additive attention bias without resampling.  Priors: exact GT flow, GT + smooth 3 / 8 px
+# error, rotation only.  The large-sample version of pilot Exp4 (45 pairs -> 750).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+python tools/run_bench.py --bench tum --root "${EGOMATCH_DATA}/tum_rgbd" --per-stride 50 --roma-variant indoor \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma \
+    --arms raw warp_sift warp_gt warp_n3 warp_n8 warp_rot bias_gt bias_n3 bias_n8 bias_rot \
+    --out "${EGOMATCH_RESULTS}/bench/prior_tum"

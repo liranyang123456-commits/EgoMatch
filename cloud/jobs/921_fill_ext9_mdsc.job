@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# 921_fill_ext9_mdsc (2026-12-10 01:45 (zcode)): the extreme rolls with the FINAL model for the six matchers of the bench that the extreme
+# runs of jobs 202 / 206 left out (SIFT, ALIKED+LightGlue, DISK+LightGlue, UFM, XFeat, XFeat*), on the pairs of those runs:
+# rolls 30 / 90 / 135 / 180, plain / own de-roll / exact roll (upper bound) -> results/bench/ext9_<bench>.  A filler behind
+# the follow-ups of job 247; it completes the roll sweep of the final model for every matcher of the bench.  30-50 min.
+set -uo pipefail
+# an optional job: between 2026-12-10 23:50 and 2026-12-11 04:30 the card belongs to the follow-ups of the
+# cross study, so it is not started then (exit 0; delete its status file to run it later)
+now=$(date +%s)
+if (( now > $(date -d '2026-12-10 23:50' +%s) && now < $(date -d '2026-12-11 04:30' +%s) )); then
+    echo "not started: the card belongs to the follow-ups of the cross study until 2026-12-11 04:30"
+    exit 0
+fi
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_REPOS:-${EGOMATCH_WORKSPACE}/repos}" OMP_NUM_THREADS=2
+CKPT="${EGOMATCH_RUNS}/s3_indoor_512x640/checkpoint_step0040000.pt"
+D="${EGOMATCH_DATA}"; B="${EGOMATCH_RESULTS}/bench"
+ck="${EGOMATCH_RUNS}/_zcode_ckpt_921_ext9.pt"     # a private name: no other job deletes it
+cp "${CKPT}" "${ck}" || { echo "the checkpoint of the final model is missing"; exit 1; }
+M="sift aliked_lg disk_lg ufm xfeat xfeat_star"; A="raw deroll_model deroll_oracle"
+failed=0
+python tools/run_bench.py --bench megadepth1500 --root "${D}/megadepth_1500" --step 20 --roma-variant outdoor\
+    --methods ${M} --arms ${A} --roll 30 90 135 180 --epihdec "${ck}" --workers 3\
+    --out "${B}/ext9_megadepth1500" || { echo "megadepth1500 failed"; failed=1; }
+python tools/run_bench.py --bench scannet1500 --root "${D}/scannet_1500" --step 10 --roma-variant indoor\
+    --methods ${M} --arms ${A} --roll 30 90 135 180 --epihdec "${ck}" --workers 3\
+    --out "${B}/ext9_scannet1500" || { echo "scannet1500 failed"; failed=1; }
+rm -f "${ck}"
+if (( failed > 0 )); then
+    echo "=== benchmarks failed: exiting with an error so that the watchdog requeues this job (it resumes)  $(date '+%F %T')"
+    exit 1
+fi
+echo "=== done  $(date '+%F %T')"

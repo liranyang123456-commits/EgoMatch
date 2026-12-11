@@ -113,11 +113,17 @@ def main():
                     step[:3, :3], step[:3, 3] = R, t
                     step = np.linalg.inv(back) @ step                       # estimate in the rolled camera, if any
                     if j < len(T):
-                        rot_errs.append(angle_of((np.linalg.inv(T[i]) @ T[j])[:3, :3] @ step[:3, :3].T))
+                        # TUM poses are camera-to-world: inv(T[i]) @ T[j] carries camera j into camera i; the estimate
+                        # carries camera i into camera j, so the two rotations compose to the identity when the estimate
+                        # is exact.  Fixed 2026-12-10: the first version transposed the estimate and read twice the true
+                        # rotation of a link off a perfect tracker (3.5 degrees a link on freiburg2_desk for 1.7 of motion).
+                        rot_errs.append(angle_of((np.linalg.inv(T[i]) @ T[j])[:3, :3] @ step[:3, :3]))
                 C = C @ np.linalg.inv(step)
                 node = j
                 est.append(C[:3, 3].copy())
-                gt.append((gt0 @ np.linalg.inv(T[node]))[:3, 3].copy() if node < len(T) else est[-1])
+                # the centre of camera `node` in the frame of the first node = inv(T_first) @ T_node (camera-to-world poses);
+                # the first version used T_first @ inv(T_node), which is right only while the camera keeps its orientation
+                gt.append((np.linalg.inv(gt0) @ T[node])[:3, 3].copy() if node < len(T) else est[-1])
             E, G = np.asarray(est), np.asarray(gt)
             s, R, t = umeyama(E, G)
             aligned = (s * (R @ E.T)).T + t

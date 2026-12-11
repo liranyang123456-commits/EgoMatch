@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# 125_prior_egodeform: oracle prior study on the endoscopy simulation (300 pairs); protocol of 120_prior_tum.  The prior is
+# the camera flow (rigid reprojection of depth 0 through the chained pose), i.e. the tissue deformation is left in the
+# images on purpose; it is used as an RGB warp of image 1 or as the attention bias of EfficientLoFTR, exact / + 3 px /
+# + 8 px / rotation only.  Evaluation against the observed flow.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+python tools/run_bench.py --bench egodeform --root "${EGOMATCH_DATA}/egodeform_stride16" --per-scene 6 --roma-variant indoor \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma \
+    --arms raw warp_sift warp_gt warp_n3 warp_n8 warp_rot bias_gt bias_n3 bias_n8 bias_rot \
+    --out "${EGOMATCH_RESULTS}/bench/prior_egodeform"

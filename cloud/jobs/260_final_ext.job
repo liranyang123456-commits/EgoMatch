@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# 260_final_ext (2026-12-10 00:50 (zcode)): what the roll evidence of the final model lacks.  Roll 30 on the pairs of its extreme-roll
+# runs (jobs 202 + 206: MegaDepth-1500 every 20th pair, ScanNet-1500 every 10th, 10 pairs a stride on the four held-out TUM
+# sequences, 3 pairs a scene on the endoscopy simulation) -> results/bench/ext30_<bench>; and rolls 30 / 90 / 135 / 180 on the
+# two benchmarks that had no extreme run (7-Scenes, 10 pairs a scene; HPatches, every 8th pair) -> results/bench/extreme_7scenes
+# and results/bench/extreme_hpatches.  SP+LG, ELoFTR and RoMa: plain, own de-roll, exact roll (upper bound).  It needs no
+# checkpoint of the cross study: the FINAL model, runs/s3_indoor_512x640/checkpoint_step0040000.pt.  About 45 min.
+# Lane gpu2 (slot A of the training of job 247) after 245.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_REPOS:-${EGOMATCH_WORKSPACE}/repos}" OMP_NUM_THREADS=2
+CKPT="${EGOMATCH_RUNS}/s3_indoor_512x640/checkpoint_step0040000.pt"
+D="${EGOMATCH_DATA}"; B="${EGOMATCH_RESULTS}/bench"
+ck="${EGOMATCH_RUNS}/_zcode_ckpt_final_ext.pt"          # a private name: no other job deletes it
+cp "${CKPT}" "${ck}" || { echo "the checkpoint of the final model is missing"; exit 1; }
+M="sp_lg eloftr roma"; A="raw deroll_model deroll_oracle"
+failed=0
+echo "=== extreme rolls with the final model  $(date '+%F %T')"
+python tools/run_bench.py --bench megadepth1500 --root "${D}/megadepth_1500" --step 20 --roma-variant outdoor\
+    --methods ${M} --arms ${A} --roll 30 --epihdec "${ck}" --workers 3\
+    --out "${B}/ext30_megadepth1500" || { echo "megadepth1500 failed"; failed=1; }
+python tools/run_bench.py --bench scannet1500 --root "${D}/scannet_1500" --step 10 --roma-variant indoor\
+    --methods ${M} --arms ${A} --roll 30 --epihdec "${ck}" --workers 3\
+    --out "${B}/ext30_scannet1500" || { echo "scannet1500 failed"; failed=1; }
+python tools/run_bench.py --bench tum --root "${D}/tum_rgbd" --sequences freiburg2_desk freiburg3_walking --per-stride 10 --roma-variant indoor\
+    --methods ${M} --arms ${A} --roll 30 --epihdec "${ck}" --workers 3\
+    --out "${B}/ext30_tum" || { echo "tum failed"; failed=1; }
+python tools/run_bench.py --bench egodeform --root "${D}/egodeform_stride16" --per-scene 3 --roma-variant indoor\
+    --methods ${M} --arms ${A} --roll 30 --epihdec "${ck}" --workers 3\
+    --out "${B}/ext30_egodeform" || { echo "egodeform failed"; failed=1; }
+python tools/run_bench.py --bench 7scenes --root "${D}/7scenes" --per-scene 10 --roma-variant indoor\
+    --methods ${M} --arms ${A} --roll 30 90 135 180 --epihdec "${ck}" --workers 3\
+    --out "${B}/extreme_7scenes" || { echo "7scenes failed"; failed=1; }
+python tools/run_bench.py --bench hpatches --root "${D}/hpatches/extracted" --split all --step 8 --roma-variant outdoor\
+    --methods ${M} --arms ${A} --roll 30 90 135 180 --epihdec "${ck}" --workers 3\
+    --out "${B}/extreme_hpatches" || { echo "hpatches failed"; failed=1; }
+rm -f "${ck}"
+if (( failed > 0 )); then
+    echo "=== benchmarks failed: exiting with an error so that the watchdog requeues this job (it resumes)  $(date '+%F %T')"
+    exit 1
+fi
+echo "=== done  $(date '+%F %T')"

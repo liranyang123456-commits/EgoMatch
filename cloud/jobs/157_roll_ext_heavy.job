@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# 157_roll_ext_heavy: MASt3R and DUNE-MASt3R under camera roll (the pairs and rolls of the jobs 110-114; about 2.6 s
+# per pair and method next to a training run, i.e. about 7 h), after the main result of S1 (job 140).  At the end the
+# exported pairs of the external matchers are deleted (about 20 GB; any job that needs them exports them again).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+METHODS="mast3r dune_mast3r" bash "${EGOMATCH_DIR}/cloud/jobs/117_roll_ext.job"
+n=0
+while [[ ! -s "${EGOMATCH_WORKSPACE}/queue/logs/013b_roll_omniglue.status" ]] && (( n < 360 )); do     # the CPU lane may still read them
+    sleep 60; n=$(( n + 1 ))
+done
+echo "=== removing the exports of the external matchers  $(date '+%F %T')"
+rm -rf "${EGOMATCH_WORKSPACE}"/results/export/scannet1500 "${EGOMATCH_WORKSPACE}"/results/export/megadepth1500 \
+    "${EGOMATCH_WORKSPACE}"/results/export/hpatches "${EGOMATCH_WORKSPACE}"/results/export/tum \
+    "${EGOMATCH_WORKSPACE}"/results/export/egodeform "${EGOMATCH_WORKSPACE}"/results/export/7scenes \
+    "${EGOMATCH_WORKSPACE}"/results/export/roll_*
+df -h "${EGOMATCH_WORKSPACE}" | tail -n 1

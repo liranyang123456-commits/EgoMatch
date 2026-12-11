@@ -1,0 +1,57 @@
+{
+ "0015_0.1_0.3": {
+  "images": 446,
+  "pairs": 300,
+  "training_files_of_the_same_scene": {
+   "0015": {
+    "shared_images": 445,
+    "shared_pair_indices": 1
+   }
+  },
+  "same_name_in_training": false
+ },
+ "0015_0.3_0.5": {
+  "images": 446,
+  "pairs": 300,
+  "training_files_of_the_same_scene": {
+   "0015": {
+    "shared_images": 445,
+    "shared_pair_indices": 2
+   }
+  },
+  "same_name_in_training": false
+ },
+ "0022_0.1_0.3": {
+  "images": 554,
+  "pairs": 300,
+  "training_files_of_the_same_scene": {
+   "0022": {
+    "shared_images": 552,
+    "shared_pair_indices": 0
+   }
+  },
+  "same_name_in_training": false
+ },
+ "0022_0.3_0.5": {
+  "images": 554,
+  "pairs": 300,
+  "training_files_of_the_same_scene": {
+   "0022": {
+    "shared_images": 552,
+    "shared_pair_indices": 1
+   }
+  },
+  "same_name_in_training": false
+ },
+ "0022_0.5_0.7": {
+  "images": 554,
+  "pairs": 300,
+  "training_files_of_the_same_scene": {
+   "0022": {
+    "shared_images": 552,
+    "shared_pair_indices": 3
+   }
+  },
+  "same_name_in_training": false
+ }
+}

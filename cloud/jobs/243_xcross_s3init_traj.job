@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# 2026-12-10 01:45 (zcode): split in two for the parallel follow-ups (job 206b took 5.1 h for four sequences and two rolls): this file
+# keeps freiburg2_desk, job 259 the three walking sequences.  The release of 245 is gone: 245 needs no checkpoint of the
+# cross study and runs in lane gpu2 since 2026-12-10 00:50.
+# 243_xcross_s3init_traj: the trajectory benchmark of job 206b with the cross-read-out model of job 247
+# (runs/s3x_cross_from_abl): two-view odometry chained over the four held-out TUM sequences (SP+LG and ELoFTR; plain,
+# behind the model's own de-roll, behind the exact roll; rolls 0 and 60; strides 5 / 3 / 3 / 3; poses dumped and chained
+# with tools/traj_bench.py) -> results/bench/trajx_crossfromabl_<sequence> and results/report_trajx_crossfromabl_<sequence>.json.
+# About 4 h.  Lane gpu; waits in queue/hold/ until 242 releases it; releases 245 at its end.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_REPOS:-${EGOMATCH_WORKSPACE}/repos}" OMP_NUM_THREADS=2 EGOMATCH_DUMP_POSES=1
+Q="${EGOMATCH_WORKSPACE}/queue"
+RUN=s3x_cross_from_abl
+TAG=crossfromabl
+CKPT="${EGOMATCH_RUNS}/${RUN}/checkpoint_step0040000.pt"
+egomatch_wait_file "${CKPT}" 604800 || { echo "the final checkpoint of ${RUN} did not appear within a week: not started"; exit 1; }
+ck="${EGOMATCH_RUNS}/_zcode_ckpt_${TAG}_traj.pt"              # a private name: no other job deletes it
+cp "${CKPT}" "${ck}"
+echo "=== trajectories with ${CKPT}  $(date '+%F %T')"
+failed=0
+for spec in "freiburg2_desk 5"; do
+    seq="${spec% *}"; stride="${spec#* }"
+    out="${EGOMATCH_RESULTS}/bench/trajx_${TAG}_${seq}"
+    echo "=== ${seq} (stride ${stride})  $(date '+%F %T')"
+    python tools/run_bench.py --bench tum --root "${EGOMATCH_DATA}/tum_rgbd" --sequences "${seq}" \
+        --strides "${stride}" --per-stride 0 --methods sp_lg eloftr --arms raw deroll_model deroll_oracle \
+        --roll 0 60 --epihdec "${ck}" --workers 3 --out "${out}" || { echo "trajectory pairs of ${seq} failed"; failed=1; }
+    python tools/traj_bench.py --records "${out}/records.jsonl" \
+        --root "${EGOMATCH_DATA}/tum_rgbd" --json "${EGOMATCH_RESULTS}/report_trajx_${TAG}_${seq}.json" || { echo "chaining ${seq} failed"; failed=1; }
+done
+rm -f "${ck}"
+if (( failed > 0 )); then
+    echo "=== a sequence failed: exiting with an error so that the watchdog requeues this job (it resumes)  $(date '+%F %T')"
+    exit 1
+fi
+echo "=== done  $(date '+%F %T')"

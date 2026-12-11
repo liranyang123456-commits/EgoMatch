@@ -6,16 +6,12 @@ the truth with controlled noise) are varied to tell a noise-limited solver from 
 
 usage (main venv): python probes/chain_probe.py <run dir> <checkpoint passes step, 0 = newest> <pairs per source> [source ...]
                    sources: megadepth (default), scannet
-                   --fine-along N / --fine-reach R: the second pass of the sweep head with N samples over +- R spacings
-                   (default: what the checkpoint trained with; a checkpoint without it gets the pass at its init, a soft
-                   arg-max of the sampled similarities -- what the pass buys before any training)
 """
-import argparse
 import glob
 import os.path as osp
 import sys
 
-sys.path.insert(0, osp.dirname(osp.dirname(osp.abspath(__file__))))
+sys.path.insert(0, "/data/coding/egomatch")
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from torch.utils.data import DataLoader  # noqa: E402
@@ -31,23 +27,16 @@ SPECS = {
     "scannet": f"scannet:{ROOT}/scannet_1500/images/scannet_test_1500:index={ROOT}/scannet_1500/index:min_overlap=0.1",
 }
 SOLVER_ATTRIBUTES = ("solver_steps", "solver_inlier_px", "solver_samples", "solver_polish_steps", "solver_polish_px")
-# label, attributes of the solver, what the solver is fed: own / own_valid / gt / iid (the truth plus 3.5 px per axis).
-# The polish variants set steps AND radius: a variant that sets the radius alone runs without polish when the model's own
-# ``solver_polish_steps`` is 0 (the rows "polish 8 x 8 px" before 2026-12-06 were no-ops), and ``polish_px=None`` means
-# the model's inlier radius (8 px).
+# label, attributes of the solver, what the solver is fed: own / own_valid / gt / iid (the truth plus 3.5 px per axis)
 RUNS = (("own, all cells", {}, "own"),
         ("own, covisible cells only (oracle mask)", {}, "own_valid"),
         ("GT cell centres of the covisible cells", {}, "gt"),
         ("GT + iid noise, no polish", {"solver_polish_steps": 0}, "iid"),
-        ("GT + iid noise, polish 16 steps x 8 px", {"solver_polish_steps": 16}, "iid"),
-        ("GT + iid noise, polish 16 steps x 4 px", {"solver_polish_steps": 16, "solver_polish_px": 4.0}, "iid"),
+        ("GT + iid noise, polish 8 steps x 8 px", {"solver_polish_px": 8.0}, "iid"),
+        ("GT + iid noise, polish 8 steps x 12 px", {"solver_polish_px": 12.0}, "iid"),
+        ("GT + iid noise, polish 16 steps x 16 px", {"solver_polish_steps": 16}, "iid"),
         ("own, all cells, no polish", {"solver_polish_steps": 0}, "own"),
-        ("own, all cells, polish 16 steps x 8 px", {"solver_polish_steps": 16}, "own"),
-        ("own, all cells, polish 16 steps x 4 px", {"solver_polish_steps": 16, "solver_polish_px": 4.0}, "own"),
-        ("own, all cells, polish 16 steps x 2 px", {"solver_polish_steps": 16, "solver_polish_px": 2.0}, "own"),
-        ("own, all cells, 1536 sampled sets", {"solver_samples": 1536}, "own"),
-        ("own, all cells, 4096 sampled sets", {"solver_samples": 4096}, "own"),
-        ("own, all cells, 16384 sampled sets", {"solver_samples": 16384}, "own"))
+        ("own, all cells, polish 8 x 8 px", {"solver_polish_px": 8.0}, "own"))
 
 
 def angle(u, v):
@@ -61,12 +50,12 @@ def ray_accuracy(vo, vt):
     return ((pred == dist2.argmin(dim=1)).float() * ok.float()).sum().item(), ok.float().sum().item()
 
 
-def epe_of(vo, vt, key="flow_ego"):
+def epe_of(vo, vt):
     """mean ego-flow error over the pair's valid static pixels, per pair (NaN where a pair has none)."""
     if not vt["has_ego_pixels"].any():
         return [np.nan] * vt["ego_flow"].shape[0]
     mask = vt["valid_ego"] & vt["has_ego_pixels"][:, None, None, None]
-    dist = torch.linalg.vector_norm(vo[key] - vt["ego_flow"], dim=1)
+    dist = torch.linalg.vector_norm(vo["flow_ego"] - vt["ego_flow"], dim=1)
     m = mask[:, 0]
     per_pair = (dist * m).sum(dim=(1, 2)) / m.sum(dim=(1, 2)).clamp_min(1.0)
     per_pair = torch.where(vt["has_ego_pixels"], per_pair, torch.full_like(per_pair, float("nan")))
@@ -74,35 +63,19 @@ def epe_of(vo, vt, key="flow_ego"):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("run")
-    p.add_argument("step", type=int, help="checkpoint passes step, 0 = newest")
-    p.add_argument("pairs", type=int, help="pairs per source")
-    p.add_argument("sources", nargs="*", default=[])
-    p.add_argument("--fine-along", type=int, default=None, help="samples of the second pass of the sweep head")
-    p.add_argument("--fine-reach", type=float, default=None, help="half-window of the second pass in hypothesis spacings")
-    p.add_argument("--fine-prior", type=float, default=None, help="weight of the second pass's prior on the first estimate")
-    args = p.parse_args()
-    run, want, n, names = args.run, args.step, args.pairs, (args.sources or ["megadepth"])
+    run, want, n = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+    names = sys.argv[4:] or ["megadepth"]
     ckpt = osp.join(run, f"checkpoint_step{want:07d}.pt") if want else sorted(glob.glob(osp.join(run, "checkpoint_step*.pt")))[-1]
     state = torch.load(ckpt, map_location="cpu", weights_only=False)
     a = state["args"]
     torch.cuda.set_per_process_memory_fraction(6.0 / (torch.cuda.get_device_properties(0).total_memory / 2 ** 30))
-    fine_along = a.get("fine_along", 0) if args.fine_along is None else args.fine_along
-    fine_reach = a.get("fine_reach", 1.5) if args.fine_reach is None else args.fine_reach
-    fine_prior = a.get("fine_prior", 2.0) if args.fine_prior is None else args.fine_prior
     model = EpiHDec(a["arch"], coarse_layers=a["coarse_layers"], num_ray_bins=a.get("ray_bins", 16), pretrained=False,
                     unfreeze_dino_blocks=a["unfreeze_dino_blocks"], weights_dir=a["weights_dir"], flow_mode=a.get("flow_mode", "soft"),
                     learn_scale=a.get("learn_scale", False), sweep_detach=a.get("sweep_detach", "none"),
-                    readout=a.get("readout", "cross"), token_detach=a.get("token_detach", False),
-                    fine_along=fine_along, fine_reach=fine_reach, fine_prior=fine_prior).cuda().eval()
-    missing, unexpected = model.load_state_dict(state["model"], strict=False)
-    if missing or unexpected:
-        print(f"{len(missing)} parameters are not in the checkpoint (at their init): {missing[:4]}{' ...' if len(missing) > 4 else ''}"
-              f"{f'; unexpected: {unexpected[:4]}' if unexpected else ''}", flush=True)
+                    readout=a.get("readout", "cross"), token_detach=a.get("token_detach", False)).cuda().eval()
+    model.load_state_dict(state["model"])
     print(f"checkpoint {osp.basename(ckpt)}: {state['step']} passes | readout {a.get('readout', 'cross')} | solver {model.solver_steps} steps, "
-          f"{model.solver_inlier_px:g} px, {model.solver_samples} sampled sets, polish {model.solver_polish_steps} steps"
-          f"{f' | second pass {fine_along} samples over +-{fine_reach:g} spacings, prior {fine_prior:g}' if fine_along else ''}",
+          f"{model.solver_inlier_px:g} px, {model.solver_samples} sampled sets, polish {model.solver_polish_steps} steps",
           flush=True)
     print("source | pairs | coarse within 16 px / 32 px | mean row prob. of hits / misses | rot: token / own matches / GT matches | "
           "dir: token / own | EPE px mean: own / GT geometry | EPE px median per pair: own / GT | ray acc: own / GT", flush=True)
@@ -148,7 +121,6 @@ def main():
             prob = vo["coarse_match"]
             delta = own - vt["target_cells"]                                   # signed read-off error of the own matches
             epe_own, epe_gt = epe_of(vo, vt), epe_of(vot, vt)
-            first = (epe_of(vo, vt, "flow_ego_coarse"), epe_of(vot, vt, "flow_ego_coarse")) if "flow_ego_coarse" in vo else None
             for b in range(keep.shape[0]):
                 if not keep[b]:
                     continue
@@ -161,7 +133,7 @@ def main():
                          rot_gt=G.rotation_error_deg(one(vt["R"]), one(vot["rotation"])).item(),
                          dir_tok=angle(one(vo["u_init"]), one(vt["t"])).item() if base[b] else np.nan,
                          dir_own=angle(one(vo["translation"]), one(vt["t"])).item() if base[b] else np.nan,
-                         epe=epe_own[b], epe_gt=epe_gt[b], ray=ray_accuracy(vo, vt), ray_gt=ray_accuracy(vot, vt), first=first)
+                         epe=epe_own[b], epe_gt=epe_gt[b], ray=ray_accuracy(vo, vt), ray_gt=ray_accuracy(vot, vt))
                 rows.append(r)
                 if cv[b].sum() > 0:
                     sel = (cv[b] > 0.5) & (err_c[b] < 16.0)
@@ -192,12 +164,6 @@ def main():
             print(f"          own matches on the covisible cells: signed read-off error of the hits mean dx {o[:, 0].mean():+.2f}, dy {o[:, 1].mean():+.2f} px, "
                   f"rms {o[:, 2].mean():.2f} px | median error of every covisible cell {np.median(o[:, 3]):.1f} px | covisible share of the cells "
                   f"{100 * o[:, 4].mean():.0f} %", flush=True)
-        if all(r.get("first") is not None for r in rows):
-            fo, fg = [r["first"][0] for r in rows], [r["first"][1] for r in rows]
-            print(f"          sweep head, first pass -> second pass: EPE under the own geometry mean {np.nanmean(fo):6.1f} -> "
-                  f"{np.nanmean([r['epe'] for r in rows]):6.1f} px, median per pair {np.nanmedian(fo):6.1f} -> {np.nanmedian([r['epe'] for r in rows]):6.1f} px"
-                  f" | under GT geometry mean {np.nanmean(fg):6.1f} -> {np.nanmean([r['epe_gt'] for r in rows]):6.1f} px, median "
-                  f"{np.nanmedian(fg):6.1f} -> {np.nanmedian([r['epe_gt'] for r in rows]):6.1f} px", flush=True)
         for label, _, _ in RUNS:
             v, rot = variant[label], np.array(variant[label]["rot"])
             print(f"          {label:42s}: rotation median {np.median(rot):5.2f} deg, within 1 / 2 / 5 deg {int((rot < 1).sum())} / {int((rot < 2).sum())} / "

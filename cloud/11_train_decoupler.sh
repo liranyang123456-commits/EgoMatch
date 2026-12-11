@@ -136,6 +136,7 @@ EXTRA_ARGS+=(--coarse-min-motion "${COARSE_MIN_MOTION:-0}")     # cells that sta
 [[ -n "${FINE_PRIOR:-}" ]] && EXTRA_ARGS+=(--fine-prior "${FINE_PRIOR}")
 [[ -n "${SUBCELL:-}" && "${SUBCELL}" != "0" ]] && EXTRA_ARGS+=(--subcell "${SUBCELL}")
 [[ -n "${INIT_FROM:-}" ]] && EXTRA_ARGS+=(--init-from "${INIT_FROM}")
+[[ -n "${SEED:-}" ]] && EXTRA_ARGS+=(--seed "${SEED}")      # SEED: the same run with another random seed (20261203 by default)
 [[ ${#EXTRA_ARGS[@]} -gt 0 ]] && CMD+=("${EXTRA_ARGS[@]}")
 echo "recipe: ${EXTRA_ARGS[*]:-main run (every switch off)}"
 if [[ -n "${DRY_RUN:-}" ]]; then                                                 # print the command, start nothing (job templates)

@@ -159,6 +159,11 @@ class TUMPairDataset(Dataset):
             tx, ty, tz, qx, qy, qz, qw = (float(v) for v in gt[gi][1])
             self.frames.append({"rgb": self.root / name[0], "depth": self.root / depth[di][1][0],
                                 "T_cw": _quat_to_matrix(tx, ty, tz, qx, qy, qz, qw)})
+        if "bonn" in str(self.root).lower():                       # Bonn: marker-body poses in a buggy frame -> camera poses
+            from ..bench.pairs import bonn_pose_fix
+            X = bonn_pose_fix()
+            for frame in self.frames:
+                frame["T_cw"] = X @ frame["T_cw"] @ np.linalg.inv(X)
         self.index = [(i, i + int(g)) for i in range(len(self.frames)) for g in self._gaps(i)]
 
     def _gaps(self, i):

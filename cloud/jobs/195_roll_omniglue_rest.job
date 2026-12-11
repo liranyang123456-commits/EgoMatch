@@ -1,9 +1,0 @@
-#!/usr/bin/env bash
-# 195_roll_omniglue_rest: OmniGlue under camera roll on the two benchmarks its CPU run of job 013b did not reach -- 7-Scenes
-# and HPatches (013b stopped on 2026-12-06 02:38 after MegaDepth-1500, ScanNet-1500 and EgoDeform).  Job 117 with
-# METHODS=omniglue runs it on the CPU (3 threads): 1116 pairs and rolls at about 3.5 s: about 1.5 h; CPU lane, no GPU.
-# Resumable; the records land in results/bench/roll_7scenes and roll_hpatches.
-set -uo pipefail
-cd "${EGOMATCH_DIR}"
-BENCHES="7scenes hpatches" METHODS="omniglue" bash "${EGOMATCH_DIR}/cloud/jobs/117_roll_ext.job"
-echo "=== done  $(date '+%F %T')"

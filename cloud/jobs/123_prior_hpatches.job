@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# 123_prior_hpatches: oracle prior study on HPatches (all 580 pairs).  Planar pairs have no depth: the prior is the
+# GT homography (gt / n3 / n8) or its similarity component around the image centre (rot = rotation + scale + shift).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+python tools/run_bench.py --bench hpatches --root "${EGOMATCH_DATA}/hpatches/extracted" --split all --roma-variant outdoor \
+    --methods sift xfeat xfeat_star sp_lg disk_lg aliked_lg eloftr ufm roma \
+    --arms raw warp_sift warp_gt warp_n3 warp_n8 warp_rot \
+    --out "${EGOMATCH_RESULTS}/bench/prior_hpatches"

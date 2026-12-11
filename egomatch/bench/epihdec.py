@@ -29,8 +29,12 @@ DEC_KEYS = ("dec_rot_err", "dec_dir_err", "dec_roll_err", "dec_epe", "dec_gate",
 
 def _to_canvas(image, K, out_h, out_w):
     """Aspect-keeping resize into the top-left corner of an (out_h, out_w) canvas; returns image, canvas
-    intrinsics, content size and the 3x3 map T with p_canvas = T @ p_pair (pixel centres)."""
+    intrinsics, content size and the 3x3 map T with p_canvas = T @ p_pair (pixel centres).  Homography-only
+    pairs carry no intrinsics: the principal point is then assumed at the centre, as ``arms.roll_pair`` does."""
     h0, w0 = image.shape[:2]
+    if K is None:
+        fx = fy = float(max(h0, w0))
+        K = np.array([[fx, 0.0, (w0 - 1) / 2], [0.0, fy, (h0 - 1) / 2], [0.0, 0.0, 1.0]])
     scale = min(out_h / h0, out_w / w0)
     h1, w1 = max(1, int(round(h0 * scale))), max(1, int(round(w0 * scale)))
     sx, sy = w1 / w0, h1 / h0

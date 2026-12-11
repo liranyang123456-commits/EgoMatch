@@ -29,7 +29,10 @@ for _repo in ("accelerated_features", "EfficientLoFTR", "RoMa", "UFM"):
         sys.path.insert(0, _p)
 
 SPARSE = ("sift", "xfeat", "xfeat_star", "sp_lg", "disk_lg", "aliked_lg")
-DENSE = ("eloftr", "ufm", "roma")
+# Fine-tuned copies of EfficientLoFTR (tools/zcode_finetune_eloftr.py): the control "a matcher that has LEARNT a rolled second
+# image".  The path of the checkpoint is the environment variable named here, so that one code path evaluates every copy.
+ELOFTR_FINETUNED = {"eloftr_rollft": "EGOMATCH_ELOFTR_ROLLFT", "eloftr_ft": "EGOMATCH_ELOFTR_FT"}
+DENSE = ("eloftr", "ufm", "roma") + tuple(ELOFTR_FINETUNED)
 ALL = SPARSE + DENSE
 # XFeat keeps the keypoint budgets of its reference implementation (its MegaDepth / ScanNet scripts run the light variant
 # with the default of 4096 and XFeat* with 10 000) instead of the bench's top_k of the other sparse baselines: with 2048
@@ -129,8 +132,29 @@ class Matchers:
         m.load_state_dict(sd)
         self.models["eloftr"] = m.eval().to(self.device)
 
+    def _load_eloftr_finetuned(self, method):
+        """A fine-tuned copy of ELoFTR under its own name: the inference of ``eloftr`` with other weights."""
+        path = os.environ.get(ELOFTR_FINETUNED[method], "")
+        if not path or not os.path.isfile(path):
+            raise FileNotFoundError(f"{method}: set {ELOFTR_FINETUNED[method]} to the checkpoint of tools/zcode_finetune_eloftr.py")
+        from src.loftr import LoFTR, full_default_cfg
+        m = LoFTR(config=deepcopy(full_default_cfg))
+        sd = torch.load(path, map_location="cpu")
+        sd = sd.get("state_dict", sd)
+        m.load_state_dict({(k[len("matcher."):] if k.startswith("matcher.") else k): v for k, v in sd.items()})
+        self.models[method] = m.eval().to(self.device)
+
+    def _load_eloftr_rollft(self):
+        self._load_eloftr_finetuned("eloftr_rollft")
+
+    def _load_eloftr_ft(self):
+        self._load_eloftr_finetuned("eloftr_ft")
+
     def _load_ufm(self):
+        tf32 = torch.backends.cuda.matmul.allow_tf32
         from uniflowmatch.models.ufm import UniFlowMatchConfidence
+        # UFM's library turns TF32 on for the whole process when it is imported (UniCeption, transformer_blocks.py):
+        # switch it back off, so that the other matchers and the decoupler keep full FP32 whatever the method list is
         hub = _hub_dir()
         original = torch.hub.load
 
@@ -149,6 +173,7 @@ class Matchers:
             self.models["ufm"] = UniFlowMatchConfidence.from_pretrained(os.path.join(WEIGHT_ROOT, "ufm_base")).eval().to(self.device)
         finally:
             torch.hub.load = original
+            torch.backends.cuda.matmul.allow_tf32 = tf32
 
     def _load_roma(self):
         from romatch import roma_indoor, roma_outdoor
@@ -267,8 +292,8 @@ class Matchers:
             k0 = f0["keypoints"][0][keep].float().cpu().numpy()
             k1 = f1["keypoints"][0][m0[keep]].float().cpu().numpy()
             return k0.astype(np.float32), k1.astype(np.float32)
-        if method == "eloftr":
-            eloftr = self.models["eloftr"]
+        if method == "eloftr" or method in ELOFTR_FINETUNED:
+            eloftr = self.models[method]
             t0, t1 = gray_tensor(img0, self.device), gray_tensor(img1, self.device)
             sizes = (t0.shape[2:], t1.shape[2:])
             batch = {"image0": _pad32(t0), "image1": _pad32(t1)}   # the coarse window attention strides 4 -> multiples of 32
@@ -291,8 +316,13 @@ class Matchers:
         h, w = img0.shape[:2]
         t0 = torch.from_numpy(np.ascontiguousarray(img0)).to(self.device)
         t1 = torch.from_numpy(np.ascontiguousarray(img1)).to(self.device)
-        with torch.inference_mode():
-            out = ufm.predict_correspondences_batched(source_image=t0, target_image=t1)
+        tf32 = torch.backends.cuda.matmul.allow_tf32
+        torch.backends.cuda.matmul.allow_tf32 = True                # UFM's own numerics: its library enables TF32
+        try:
+            with torch.inference_mode():
+                out = ufm.predict_correspondences_batched(source_image=t0, target_image=t1)
+        finally:
+            torch.backends.cuda.matmul.allow_tf32 = tf32
         flow = out.flow.flow_output[0].float().cpu().numpy()                  # (2, H, W)
         covis = out.covisibility.mask[0].float().cpu().numpy()
         step = max(4, min(h, w) // 48)
@@ -318,6 +348,9 @@ class Matchers:
         roma = self.models["roma"]
         precision = torch.get_float32_matmul_precision()
         torch.set_float32_matmul_precision("highest")
+        cpu_state = torch.get_rng_state()
+        gpu_state = torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
+        torch.manual_seed(0)                  # RoMa draws its matches with torch.multinomial: a fixed seed makes a run repeat
         try:
             with torch.inference_mode():
                 warp, certainty = roma.match(Image.fromarray(np.ascontiguousarray(img0)), Image.fromarray(np.ascontiguousarray(img1)),
@@ -325,6 +358,9 @@ class Matchers:
                 matches, _ = roma.sample(warp, certainty, num=top_k or num)
         finally:
             torch.set_float32_matmul_precision(precision)
+            torch.set_rng_state(cpu_state)
+            if gpu_state is not None:
+                torch.cuda.set_rng_state_all(gpu_state)
         m = matches.float().cpu().numpy().reshape(-1, 4)                       # [x1, y1, x2, y2] in [-1, 1]
         H0, W0 = img0.shape[:2]
         H1, W1 = img1.shape[:2]

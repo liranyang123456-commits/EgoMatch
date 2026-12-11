@@ -11,6 +11,10 @@ to all of them.
   warp_<prior>        image 1 resampled into the frame of image 0 by an ego-flow prior, matched against image 0,
                       matches mapped back into image 1.  Prior: gt | n<sigma> = gt + smooth noise of <sigma> px | rot
   bias_<prior>        no resampling: the prior becomes an attention bias of the matcher (EfficientLoFTR, zero retraining)
+  deroll_alt          de-roll with the estimate of a second runner (run_bench.py --prior2), e.g. the training-free anchor
+
+run_bench.py adds selection arms on top of these (deroll_sel_sift, deroll_sel_alt): two de-rolls of the same matcher,
+the pose with more RANSAC inliers is kept -- see SELECT_ARMS there.
 
 A roll is an in-plane rotation of image 1 about its principal point, in place: the intrinsics stay valid and the
 camera frame of image 1 is rotated about its optical axis (X_1' = Rz X_1).
@@ -376,9 +380,10 @@ def model_prior(est, arm):
 
 
 
-def run_arm(suite, method, arm, pair: Pair, roll, priors: Priors, est=None):
-    """Matches of ``arm`` for (method, pair).  ``roll`` is the camera roll that was applied to the pair and ``est``
-    the output of a trained EpiHDec for the pair (needed by the ``*_model`` arms)."""
+def run_arm(suite, method, arm, pair: Pair, roll, priors: Priors, est=None, est_alt=None):
+    """Matches of ``arm`` for (method, pair).  ``roll`` is the camera roll that was applied to the pair, ``est``
+    the output of a trained EpiHDec for the pair (needed by the ``*_model`` arms) and ``est_alt`` the output of a
+    second runner (``deroll_alt``)."""
     if arm == "raw":
         priors.raw[method] = match = suite.match(method, pair.image0, pair.image1)
         return match
@@ -392,6 +397,8 @@ def run_arm(suite, method, arm, pair: Pair, roll, priors: Priors, est=None):
         return _deroll(suite, method, pair, theta_hat, priors.raw.get(method))
     if arm == "deroll_model":
         return _deroll(suite, method, pair, float(est["roll"]))
+    if arm == "deroll_alt":
+        return _deroll(suite, method, pair, float(est_alt["roll"]))
     if arm.startswith("warp_"):
         if arm == "warp_model":
             flow, valid = est["flow"], est.get("valid", np.ones(est["flow"].shape[:2], bool))    # a decoupler may mark pixels it cannot warp

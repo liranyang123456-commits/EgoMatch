@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# 010_s1_main: S1 -- the main EpiHDec model.  64 pairs x 2 accumulation = 128 pairs per update, 100,000 passes
+# = 6.4M pairs (~37 h on the A100), 512x640, ViT-B, last two ViT blocks fine-tuned, bf16.
+# ~62 GiB of GPU memory; the rest stays free for the training-free experiments of the "gpu2" lane.
+# Bonn is left out (its ground truth does not pass tools/audit_data.py); the script resumes by itself.
+# Checkpoints every 2000 updates (last three kept) and every 20,000 passes for good (0.8M, 1.6M, ... pairs seen).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export MAX_BATCH=64 TARGET_EFF_BATCH=128 RUN_NAME=s1_epihdec_512x640 VAL_BATCHES=8 WORKERS=24 KEEP_EVERY=20000
+export BONN_SEQUENCE=/nonexistent
+bash cloud/11_train_decoupler.sh "${EGOMATCH_WORKSPACE}"
