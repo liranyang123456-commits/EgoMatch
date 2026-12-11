@@ -161,7 +161,7 @@ def main_table():
             x_ = e4[f"all | {roll} | epihdec | model"]["dec_roll_err"]
             r.append(f"{l_:.1f}/\\textbf{{{x_:.1f}}}")
         cells += r
-    lines.append("\\multicolumn{2}{l}{Median $|\\Delta\\theta|$ ($^\\circ$), L/X} & " + " & ".join(cells) + " \\\\")
+    lines.append("\\multicolumn{2}{l}{Median $|\\Delta\\theta|$ ($^\\circ$)\\dn, L/X} & " + " & ".join(cells) + " \\\\")
     open(os.path.join(TEX, "tab_main_body.tex"), "w", encoding="utf-8").write("\n".join(lines))
 
 

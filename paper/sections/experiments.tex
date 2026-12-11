@@ -44,7 +44,7 @@ All models were trained and evaluated on one NVIDIA A100-SXM4-80GB GPU with PyTo
 
 \subsection{Datasets}
 \label{subsec:datasets}
-Table~\ref{tab:datasets} lists all data. EgoDeform is a simulated endoscopy set with known camera motion and tissue deformation; its motion split separates pairs with camera motion only, tissue deformation only, and both, at near and wide frame gaps. Our MegaDepth training index covers scenes 0015 and 0022, which are also the scenes of MegaDepth-1500; only 7 of its 1,500 test pairs but nearly all of its images occur in training, so MegaDepth-1500 measures in-domain accuracy of the decoupler (the matchers are untouched). All other test data were never used for training, and YFCC100M~\cite{jin2021imc} is scene-disjoint from MegaDepth. Pairs are drawn deterministically from the standard indices at fixed strides, and each roll-sweep subset is contained in the corresponding main subset, so every method can be scored on exactly the same pairs.
+Table~\ref{tab:datasets} lists all data. EgoDeform is rendered with Blender on colon meshes of C3VDv2~\cite{golhar2026c3vdv2}: camera trajectories, imaging conditions, and nine tissue-deformation programs yield paired camera-only, tissue-only, and coupled sequences with exact flows, depth, and visibility (supplementary Section~S6); 20 of its 191 scenes are held out for testing. Our MegaDepth training index covers scenes 0015 and 0022, which are also the scenes of MegaDepth-1500; only 7 of its 1,500 test pairs but nearly all of its images occur in training, so MegaDepth-1500 measures in-domain accuracy of the decoupler (the matchers are untouched). All other test data were never used for training, and YFCC100M~\cite{jin2021imc} is scene-disjoint from MegaDepth. Pairs are drawn deterministically from the standard indices at fixed strides, and each roll-sweep subset is contained in the corresponding main subset, so every method can be scored on exactly the same pairs.
 
 \subsection{Metrics and Statistical Protocol}
 \label{subsec:metrics}
@@ -56,7 +56,7 @@ We compare four groups. (i) Nine frozen upright matchers: SIFT~\cite{lowe2004sif
 
 \begin{table*}[!t]
   \centering
-  \caption{Comparison With the State of the Art on Identical Pairs. Pose AUC@5 (\%, $\uparrow$) at $0^\circ$ and Rolled Mean Over $30^\circ$--$180^\circ$; HPatches Reports Correct@3 (\%, $\uparrow$). Avg.\ Rank ($\downarrow$) Ranks the Rolled Means of the Methods Evaluated on All Six Domains. \textbf{Bold}: Best; \underline{Underline}: Second. Frozen: \checkmark{} if No Matcher Weight Is Trained for Rotation.}
+  \caption{Comparison With the State of the Art on Identical Pairs. Pose AUC@5 (\%, $\uparrow$) at $0^\circ$ and Rolled Mean Over $30^\circ$--$180^\circ$; HPatches Reports Correct@3 (\%, $\uparrow$). Avg.\ Rank Ranks the Rolled Means of the Methods Evaluated on All Six Domains. $\uparrow$/$\downarrow$: Higher/Lower Is Better. \textbf{Bold}: Best; \underline{Underline}: Second. Frozen: \checkmark{} if No Matcher Weight Is Trained for Rotation.}
   \label{tab:sota}
   \setlength{\tabcolsep}{3.1pt}
   \renewcommand{\arraystretch}{1.05}
@@ -66,7 +66,7 @@ We compare four groups. (i) Nine frozen upright matchers: SIFT~\cite{lowe2004sif
     \toprule
     & & \multicolumn{2}{c}{MegaDepth-1500 ($n{=}150$)} & \multicolumn{2}{c}{ScanNet-1500 ($n{=}150$)} & \multicolumn{2}{c}{TUM RGB-D ($n{=}120$)} & \multicolumn{2}{c}{7-Scenes ($n{=}70$)} & \multicolumn{2}{c}{Endoscopy ($n{=}150$)} & \multicolumn{2}{c}{HPatches ($n{=}29$)} & \\
     \cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}\cmidrule(lr){11-12}\cmidrule(lr){13-14}
-    Method & Frozen & $0^\circ$ & rolled & $0^\circ$ & rolled & $0^\circ$ & rolled & $0^\circ$ & rolled & $0^\circ$ & rolled & $0^\circ$ & rolled & Avg.\ rank \\
+    Method & Frozen & $0^\circ$\up & rolled\up & $0^\circ$\up & rolled\up & $0^\circ$\up & rolled\up & $0^\circ$\up & rolled\up & $0^\circ$\up & rolled\up & $0^\circ$\up & rolled\up & Avg.\ rank\dn \\
     \midrule
     \tabinput{tables/tab_sota_body.tex}
     \bottomrule
@@ -85,9 +85,9 @@ We compare four groups. (i) Nine frozen upright matchers: SIFT~\cite{lowe2004sif
 \label{subsec:sota}
 \emph{Setup.} Can a frozen matcher with a decoupler compete with matchers trained to be rotation-robust? We sweep the roll of $I_B$ from $0^\circ$ to $180^\circ$ in six domains and score all methods on the same pairs (Table~\ref{tab:sota}, Fig.~\ref{fig:sota}).
 
-\emph{Results.} Frozen matchers fail beyond $30^\circ$--$90^\circ$; RoMa reaches zero at $135^\circ$ in every 3-D domain. The VGGT prior keeps them working at moderate roll but fails at $180^\circ$ (RoMa+VGGT: 17.4\% on MegaDepth-1500, 12.9\% on endoscopy). Among retrained methods, LoMa-R is the most stable outdoors (66.6\% rolled mean) and RoMa~v2 is strongest indoors, but RoMa~v2 drops to 45.0\% at $180^\circ$ on MegaDepth-1500 and to 30.3\% on endoscopy. With EpiHDec-X, frozen RoMa keeps 69.7\%--72.1\% at every roll on MegaDepth-1500 (rolled mean 70.8\%), 4.2 points above LoMa-R (95\% CI [1.9, 6.5]) and 6.7 points above RoMa~v2. On endoscopy its rolled mean of 55.3\% exceeds RoMa~v2 by 11.4 points (CI [8.5, 14.6]) and LoMa-R by 17.7 points; even frozen ELoFTR with EpiHDec-X (49.2\%) is 5.2 points above RoMa~v2 (CI [1.8, 8.6]), although its per-pair wins are balanced (368/382). On TUM RGB-D the difference to RoMa~v2 is $-0.8$ points (CI [$-2.8$, 1.0]), and on 7-Scenes $-2.4$ points (CI [$-5.3$, 0.2]); with arbitration, ELoFTR reaches 17.5\% on 7-Scenes, equal to RoMa~v2, and 100\% on HPatches. ScanNet-1500 is the clear exception: RoMa with EpiHDec-X (25.8\%) stays 4.6 points below RoMa~v2 (CI [$-6.7$, $-2.5$]), because the decoupler misreads the roll of many wide-baseline indoor pairs (Section~\ref{subsec:main_eval}). Upright accuracy is preserved where roll estimates are reliable (RoMa on MegaDepth-1500: 70.7\% plain, 71.3\% with EpiHDec-X) and costs 1.5--4.0 points on upright endoscopy, where de-rolling resamples images that needed no correction; the gate of Section~\ref{subsec:priors_eval} removes this cost. Over the six domains, RoMa with EpiHDec-X and arbitration has the best average rank (2.5), followed by RoMa~v2 (2.7), RoMa with EpiHDec-X (3.7), and LoMa-R (4.2).
+\emph{Results.} Frozen matchers fail beyond $30^\circ$--$90^\circ$; RoMa reaches zero at $135^\circ$ in every 3-D domain. The VGGT prior keeps them working at moderate roll but fails at $180^\circ$ (RoMa+VGGT: 17.4\% on MegaDepth-1500, 12.9\% on endoscopy). Among retrained methods, LoMa-R is the most stable outdoors (66.6\% rolled mean) and RoMa~v2 is strongest indoors, but RoMa~v2 drops to 45.0\% at $180^\circ$ on MegaDepth-1500 and to 30.3\% on endoscopy. With EpiHDec-X, frozen RoMa keeps 69.7\%--72.1\% at every roll on MegaDepth-1500 (rolled mean 70.8\%), 4.2 points above LoMa-R (95\% CI [1.9, 6.5]) and 6.7 points above RoMa~v2. On endoscopy its rolled mean of 55.3\% exceeds RoMa~v2 by 11.4 points (CI [8.5, 14.6]) and LoMa-R by 17.7 points; even frozen ELoFTR with EpiHDec-X (49.2\%) is 5.2 points above RoMa~v2 (CI [1.8, 8.6]), although its per-pair wins are balanced (368/382). On TUM RGB-D the difference to RoMa~v2 is $-0.8$ points (CI [$-2.8$, 1.0]), and on 7-Scenes $-2.4$ points (CI [$-5.3$, 0.2]); with arbitration, ELoFTR reaches 17.5\% on 7-Scenes, equal to RoMa~v2, and 100\% on HPatches. ScanNet-1500 is the exception: RoMa with EpiHDec-X (25.8\%) stays 4.6 points below RoMa~v2 (CI [$-6.7$, $-2.5$]). With the exact roll, frozen RoMa would reach 30.2\%, level with RoMa~v2, so the gap is caused by misread rolls of wide-baseline indoor pairs (Section~\ref{subsec:main_eval}), not by the base matcher. Upright accuracy is kept on MegaDepth-1500 (RoMa: 70.7\% plain, 71.3\% with EpiHDec-X); on upright endoscopy, de-rolling costs 1.5--4.0 points, which the gate of Section~\ref{subsec:priors_eval} removes. Over the six domains, RoMa with EpiHDec-X and arbitration has the best average rank (2.5), followed by RoMa~v2 (2.7), RoMa with EpiHDec-X (3.7), and LoMa-R (4.2).
 
-\emph{Conclusion.} With an ego-motion decoupler, a frozen matcher matches or exceeds retrained rotation-robust matchers in every domain except ScanNet-1500 (on 7-Scenes and HPatches with arbitration), with the largest margins where those models were not designed to operate.
+\emph{Conclusion.} With an ego-motion decoupler, a frozen matcher matches or exceeds retrained rotation-robust matchers in every domain except ScanNet-1500.
 
 \begin{table*}[!t]
   \centering
@@ -101,7 +101,7 @@ We compare four groups. (i) Nine frozen upright matchers: SIFT~\cite{lowe2004sif
     \toprule
     & & \multicolumn{2}{c}{MegaDepth-1500 ($n{=}250$)} & \multicolumn{2}{c}{ScanNet-1500 ($n{=}250$)} & \multicolumn{2}{c}{TUM RGB-D ($n{=}240$)} & \multicolumn{2}{c}{7-Scenes ($n{=}210$)} & \multicolumn{2}{c}{Endoscopy ($n{=}150$)} & \multicolumn{2}{c}{HPatches ($n{=}73$)} \\
     \cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}\cmidrule(lr){11-12}\cmidrule(lr){13-14}
-    Matcher & Condition & $0^\circ$ & $60^\circ$ & $0^\circ$ & $60^\circ$ & $0^\circ$ & $60^\circ$ & $0^\circ$ & $60^\circ$ & $0^\circ$ & $60^\circ$ & $0^\circ$ & $60^\circ$ \\
+    Matcher & Condition & $0^\circ$\up & $60^\circ$\up & $0^\circ$\up & $60^\circ$\up & $0^\circ$\up & $60^\circ$\up & $0^\circ$\up & $60^\circ$\up & $0^\circ$\up & $60^\circ$\up & $0^\circ$\up & $60^\circ$\up \\
     \midrule
     \tabinput{tables/tab_main_body.tex}
     \bottomrule
@@ -138,13 +138,13 @@ We compare four groups. (i) Nine frozen upright matchers: SIFT~\cite{lowe2004sif
     \toprule
     \multicolumn{6}{l}{(a) Roll prior} \\
     \midrule
-    Prior & Cost & MegaDepth & ScanNet & TUM & Endoscopy \\
+    Prior & Cost & MegaDepth\up & ScanNet\up & TUM\up & Endoscopy\up \\
     \midrule
     \tabinput{tables/tab_priors_body.tex}
     \midrule
     \multicolumn{6}{l}{(b) Interface} \\
     \midrule
-    Interface & Resampling & MD $0^\circ$ & Endo $0^\circ$ & MD $60^\circ$ & TUM $60^\circ$ \\
+    Interface & Resampling & MD $0^\circ$\up & Endo $0^\circ$\up & MD $60^\circ$\up & TUM $60^\circ$\up \\
     \midrule
     \tabinput{tables/tab_interfaces_body.tex}
     \bottomrule
@@ -171,7 +171,7 @@ We compare four groups. (i) Nine frozen upright matchers: SIFT~\cite{lowe2004sif
     \toprule
     \multicolumn{6}{l}{(a) EgoDeform motion split at $60^\circ$ roll (held-out scenes): Plain / SIFT / EpiHDec-X (\emph{Oracle})} \\
     \midrule
-    Motion & $n$ & $|\Delta\theta|$ & SP+LG & ELoFTR & RoMa \\
+    Motion & $n$ & $|\Delta\theta|$\dn & SP+LG\up & ELoFTR\up & RoMa\up \\
     \midrule
     \tabinput{tables/tab_split_body.tex}
     \bottomrule
@@ -182,7 +182,7 @@ We compare four groups. (i) Nine frozen upright matchers: SIFT~\cite{lowe2004sif
     \toprule
     \multicolumn{7}{l}{(b) Zero-shot suites: Plain / SIFT / EpiHDec-X / EpiHDec-X+Sel (\emph{Oracle})} \\
     \midrule
-    Suite & Roll & $n$ & $|\Delta\theta|$ & SP+LG & ELoFTR & RoMa \\
+    Suite & Roll & $n$ & $|\Delta\theta|$\dn & SP+LG\up & ELoFTR\up & RoMa\up \\
     \midrule
     \tabinput{tables/tab_ood_body.tex}
     \bottomrule
@@ -205,7 +205,7 @@ We compare four groups. (i) Nine frozen upright matchers: SIFT~\cite{lowe2004sif
   \footnotesize
   \begin{tabular}{lrcccc}
     \toprule
-    Sequence & Links & Plain & + EpiHDec-L & + EpiHDec-X & \emph{Oracle} \\
+    Sequence & Links & Plain\dn & + EpiHDec-L\dn & + EpiHDec-X\dn & \emph{Oracle} \\
     \midrule
     \tabinput{tables/tab_traj_body.tex}
     \bottomrule
@@ -216,8 +216,7 @@ We compare four groups. (i) Nine frozen upright matchers: SIFT~\cite{lowe2004sif
 
 \subsection{Camera Trajectories From Chained Pairs}
 \label{subsec:trajectories}
-Pairwise accuracy does not show whether errors accumulate. We therefore chain the relative poses of consecutive frames over seven complete held-out TUM sequences (12,159 links) with the whole stream rolled by $60^\circ$ (Table~\ref{tab:traj}). Without a prior, the rotation error per link is $46^\circ$--$105^\circ$ and the trajectories are meaningless. EpiHDec-L leaves $10.3^\circ$--$28.1^\circ$ per link on the walking sequences, where people cover large parts of the image. EpiHDec-X produces no failed link on the four main sequences and reduces the drift to $0.38^\circ$--$3.86^\circ$ per link, equal to the oracle on \texttt{fr2/desk} ($0.38^\circ$, ATE 0.984~m versus 0.976~m) and $47\times$ lower than EpiHDec-L on \texttt{walk\_xyz} ($0.60^\circ$ versus $28.1^\circ$). A 12-angle search reaches $0.59^\circ$--$0.70^\circ$ per link on the walking sequences, at twelve matcher passes per link. On the upright streams, EpiHDec-X changes the ATE of the four main sequences by $-0.029$ to $+0.046$~m.
-
+Pairwise accuracy does not show whether errors accumulate. We therefore chain the relative poses of consecutive frames over seven complete held-out TUM sequences (12,159 links) with the whole stream rolled by $60^\circ$ (Table~\ref{tab:traj}). Without a prior, the rotation error per link is $46^\circ$--$105^\circ$ and the trajectories are meaningless. EpiHDec-L leaves $10.3^\circ$--$28.1^\circ$ per link on the walking sequences, where people cover large parts of the image. EpiHDec-X produces no failed link on the four main sequences and reduces the drift to $0.38^\circ$--$3.86^\circ$ per link, equal to the oracle on \texttt{fr2/desk} ($0.38^\circ$, ATE 0.984~m versus 0.976~m) and $47\times$ lower than EpiHDec-L on \texttt{walk\_xyz} ($0.60^\circ$ versus $28.1^\circ$). A 12-angle search reaches $0.59^\circ$--$0.70^\circ$ per link on the walking sequences, at twelve matcher passes per link. 
 \begin{table*}[!t]
   \centering
   \caption{Ablations (10,000-Step Schedule, One Setting Changed Each) and Runtime. Left: Trainable Parameters, Median Rotation Error on Upright MegaDepth-1500 ($^\circ$, $\downarrow$), ELoFTR Pose AUC@5 at $60^\circ$ (\%, $\uparrow$), and Share of Pairs With $|\Delta\theta|\le15^\circ$ on MegaDepth / ScanNet (\%, $\uparrow$). Right: Median Latency on an A100 (ms, $\downarrow$).}
@@ -229,7 +228,7 @@ Pairwise accuracy does not show whether errors accumulate. We therefore chain th
   \resizebox{\textwidth}{!}{%
   \begin{tabular}{lccc ccccc}
     \toprule
-    Variant & Train.\ & Rot.\ err. & AUC@5 & \multicolumn{5}{c}{Roll read within $15^\circ$ at roll} \\
+    Variant & Train.\ & Rot.\ err.\dn & AUC@5\up & \multicolumn{5}{c}{Roll read within $15^\circ$ at roll\up} \\
     \cmidrule(lr){5-9}
     & param. & $0^\circ$ & $60^\circ$ & $30^\circ$ & $60^\circ$ & $90^\circ$ & $135^\circ$ & $180^\circ$ \\
     \midrule
@@ -243,7 +242,7 @@ Pairwise accuracy does not show whether errors accumulate. We therefore chain th
   \resizebox{\textwidth}{!}{%
   \begin{tabular}{lcc}
     \toprule
-    Component & MegaDepth & ScanNet \\
+    Component (ms) & MegaDepth\dn & ScanNet\dn \\
     \midrule
     \multicolumn{3}{l}{\emph{Idle GPU}} \\
     EpiHDec-X forward (\texttt{bf16}) & \textbf{95.2} & \textbf{94.7} \\

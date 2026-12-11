@@ -86,7 +86,7 @@ def crop_strip(path):
 
 # ------------------------------------------------------------------------------------------------ Fig. 1
 def fig_intro():
-    fig = plt.figure(figsize=(3.5, 3.18))
+    fig = plt.figure(figsize=(3.5, 3.05))
     gs = fig.add_gridspec(3, 1, height_ratios=[0.80, 0.80, 1.50], hspace=0.22)
 
     # (a) rendered decomposition: apparent motion = camera ego-motion + scene residual (schematic vector fields)
@@ -205,7 +205,7 @@ def forest_stats():
 
 
 def fig_sota():
-    fig = plt.figure(figsize=(7.16, 3.38))
+    fig = plt.figure(figsize=(7.16, 3.25))
     gs = fig.add_gridspec(2, 1, hspace=0.55)
     top = gs[0].subgridspec(1, 4, wspace=0.30)
     bot = gs[1].subgridspec(1, 4, wspace=0.62, width_ratios=[1.0, 1.0, 0.92, 0.92])

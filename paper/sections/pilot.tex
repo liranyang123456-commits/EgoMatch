@@ -5,40 +5,40 @@ A decoupler is useful only if its output can be handed to a frozen matcher witho
 
 \begin{table}[!t]
   \centering
-  \caption{Pilot Study With Ground-Truth and Perturbed Priors (Frozen Matchers, PoseLib RANSAC). Bold: Better of the Two Conditions in (a); Best Configuration in (b); Pure-Roll Result in (c).}
+  \caption{Pilot Study With Ground-Truth and Perturbed Priors (Frozen Matchers, PoseLib RANSAC). Header $\uparrow$: Higher Is Better; $\uparrow$/$\downarrow$ After a Value: Better/Worse Than Without the Prior (Significant in (b)).}
   \label{tab:pilot}
   \setlength{\tabcolsep}{2.6pt}
   \renewcommand{\arraystretch}{1.05}
   \resizebox{\columnwidth}{!}{%
   \begin{tabular}{llccc}
     \toprule
-    \multicolumn{5}{l}{(a) Exact 6-DoF warp of $I_B$ on TUM \texttt{fr1/desk}, Pose AUC@5 (\%) $\uparrow$: none $\rightarrow$ warp} \\
+    \multicolumn{5}{l}{(a) Exact 6-DoF warp of $I_B$ on TUM \texttt{fr1/desk}, Pose AUC@5 (\%)\up: none $\rightarrow$ warp} \\
     \midrule
-    Matcher & & Stride 10 & Stride 25 & Stride 45 \\
+    Matcher & & Stride 10\up & Stride 25\up & Stride 45\up \\
     \midrule
-    SIFT+MNN~\cite{lowe2004sift} & & $\mathbf{17.4} \rightarrow 13.8$ & $15.7 \rightarrow \mathbf{26.3}$ & $6.9 \rightarrow \mathbf{11.4}$ \\
-    XFeat~\cite{potje2024xfeat} & & $\mathbf{20.5} \rightarrow 15.2$ & $18.7 \rightarrow \mathbf{19.8}$ & $0.0 \rightarrow \mathbf{25.7}$ \\
-    XFeat*~\cite{potje2024xfeat} & & $\mathbf{29.0} \rightarrow 10.2$ & $8.7 \rightarrow \mathbf{28.1}$ & $4.0 \rightarrow \mathbf{31.4}$ \\
-    SP+LG~\cite{lindenberger2023lightglue} & & $23.3 \rightarrow \mathbf{42.6}$ & $43.1 \rightarrow \mathbf{51.9}$ & $37.0 \rightarrow \mathbf{38.7}$ \\
-    ELoFTR~\cite{wang2024eloftr} & & $26.4 \rightarrow \mathbf{29.8}$ & $40.5 \rightarrow \mathbf{46.0}$ & $20.5 \rightarrow \mathbf{31.4}$ \\
-    UFM-Base~\cite{zhang2025ufm} & & $29.1 \rightarrow \mathbf{35.1}$ & $48.3 \rightarrow \mathbf{55.0}$ & $\mathbf{47.6} \rightarrow 37.2$ \\
+    SIFT+MNN~\cite{lowe2004sift} & & $\mathbf{17.4} \rightarrow 13.8$\dn & $15.7 \rightarrow \mathbf{26.3}$\up & $6.9 \rightarrow \mathbf{11.4}$\up \\
+    XFeat~\cite{potje2024xfeat} & & $\mathbf{20.5} \rightarrow 15.2$\dn & $18.7 \rightarrow \mathbf{19.8}$\up & $0.0 \rightarrow \mathbf{25.7}$\up \\
+    XFeat*~\cite{potje2024xfeat} & & $\mathbf{29.0} \rightarrow 10.2$\dn & $8.7 \rightarrow \mathbf{28.1}$\up & $4.0 \rightarrow \mathbf{31.4}$\up \\
+    SP+LG~\cite{lindenberger2023lightglue} & & $23.3 \rightarrow \mathbf{42.6}$\up & $43.1 \rightarrow \mathbf{51.9}$\up & $37.0 \rightarrow \mathbf{38.7}$\up \\
+    ELoFTR~\cite{wang2024eloftr} & & $26.4 \rightarrow \mathbf{29.8}$\up & $40.5 \rightarrow \mathbf{46.0}$\up & $20.5 \rightarrow \mathbf{31.4}$\up \\
+    UFM-Base~\cite{zhang2025ufm} & & $29.1 \rightarrow \mathbf{35.1}$\up & $48.3 \rightarrow \mathbf{55.0}$\up & $\mathbf{47.6} \rightarrow 37.2$\dn \\
     \midrule
     \multicolumn{5}{l}{(b) Warp vs.\ attention-logit bias, frozen ELoFTR, 45 TUM pairs} \\
     \midrule
-    Interface & Prior error & AUC@5/10/20 (\%) $\uparrow$ & MMA@5 (\%) $\uparrow$ & Wins vs.\ none ($p$) \\
+    Interface & Prior error & AUC@5/10/20 (\%)\up & MMA@5 (\%)\up & Wins vs.\ none ($p$) \\
     \midrule
     None & --- & 27.5 / 50.5 / 67.4 & 40.5 & --- \\
     Warp & exact & 33.9 / 61.1 / 79.2 & 46.1 & 28/45 (0.135) \\
-    Bias & 3.6 px & \textbf{42.9} / \textbf{68.1} / \textbf{83.1} & \textbf{47.2} & \textbf{31/45 (0.016)} \\
+    Bias & 3.6 px & \textbf{42.9} / \textbf{68.1} / \textbf{83.1} & \textbf{47.2} & \textbf{31/45 (0.016)}\up \\
     Warp & 3.6 px & 32.9 / 56.5 / 73.6 & 42.5 & 25/45 (0.551) \\
     Bias & 9.9 px & 30.6 / 56.9 / 76.1 & 42.3 & 27/45 (0.233) \\
-    Warp & 9.9 px & 20.8 / 40.1 / 61.4 & 30.8 & 15/45 (0.036)$\downarrow$ \\
-    Isotropic bias & rot.\ only & 17.1 / 36.5 / 54.8 & 32.5 & 12/45 (0.0025)$\downarrow$ \\
+    Warp & 9.9 px & 20.8 / 40.1 / 61.4 & 30.8 & 15/45 (0.036)\dn \\
+    Isotropic bias & rot.\ only & 17.1 / 36.5 / 54.8 & 32.5 & 12/45 (0.0025)\dn \\
     Warp & rot.\ only & 25.7 / 51.9 / 72.3 & 44.2 & 20/45 (0.551) \\
     \midrule
     \multicolumn{5}{l}{(c) Training-free polar roll anchor (\texttt{RotaryAnchor}) on TUM pairs} \\
     \midrule
-    Motion & Pairs & Median / max $|\Delta\theta|$ & $\le 5^\circ$ (\%) $\uparrow$ & PSR / confidence \\
+    Motion & Pairs & Median / max $|\Delta\theta|$\dn & $\le 5^\circ$ (\%)\up & PSR / confidence\up \\
     \midrule
     Pure roll & 216 & $\mathbf{0.16^\circ}$ / $\mathbf{0.67^\circ}$ & \textbf{100.0} & 4.21 / 0.53 \\
     Real, gap 20 & 30 & $28.13^\circ$ / $171.5^\circ$ & 10.0 & 1.87 / 0.04 \\
