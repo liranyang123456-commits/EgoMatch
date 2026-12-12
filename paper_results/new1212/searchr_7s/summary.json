@@ -1,0 +1,214 @@
+{
+ "config": {
+  "bench": "7scenes",
+  "root": "/data/egomatch_work/datasets/7scenes",
+  "size": [
+   480,
+   640
+  ],
+  "step": 1,
+  "max_pairs": null,
+  "split": "v",
+  "sequences": null,
+  "calib": null,
+  "strides": [
+   10,
+   25,
+   45
+  ],
+  "per_stride": 50,
+  "per_scene": 10,
+  "gaps": [
+   30,
+   45
+  ],
+  "methods": [
+   "roma"
+  ],
+  "roll": [
+   0.0,
+   30.0,
+   60.0,
+   90.0,
+   135.0,
+   180.0
+  ],
+  "grid": [
+   0.0,
+   30.0,
+   60.0,
+   90.0,
+   120.0,
+   150.0,
+   180.0,
+   210.0,
+   240.0,
+   270.0,
+   300.0,
+   330.0
+  ],
+  "offset": 0.0,
+  "refine": null,
+  "refine_passes": 2,
+  "top_k": 2048,
+  "roma_variant": "indoor",
+  "out": "/data/egomatch_work/results/bench/searchr_7s",
+  "device": "cuda",
+  "seed": 0,
+  "workers": 4,
+  "log_every": 50,
+  "metric": "pose_err"
+ },
+ "summary": {
+  "0 | roma": {
+   "pairs": 70,
+   "errors": 0,
+   "metric": "pose_err",
+   "threshold": 5.0,
+   "raw_auc5": 15.830345259500197,
+   "raw_success5": 0.37142857142857144,
+   "exact_pairs": 70,
+   "exact_auc5": 15.830345259500197,
+   "exact_success5": 0.37142857142857144,
+   "coarse_auc5": NaN,
+   "coarse_success5": NaN,
+   "rule_auc5": 16.057516129854623,
+   "rule_success5": 0.37142857142857144,
+   "oracle_auc5": 26.773898970903144,
+   "rule_is_exact": 0.8285714285714286,
+   "rule_off_by_deg": {
+    "0": 58,
+    "30": 11,
+    "60": 1
+   },
+   "matcher_runs_per_pair": 12.0,
+   "matcher_runs_max": 12,
+   "ms_mean": 1157.3055685291322
+  },
+  "30 | roma": {
+   "pairs": 70,
+   "errors": 0,
+   "metric": "pose_err",
+   "threshold": 5.0,
+   "raw_auc5": 14.992384223479977,
+   "raw_success5": 0.3142857142857143,
+   "exact_pairs": 70,
+   "exact_auc5": 18.59464619659534,
+   "exact_success5": 0.37142857142857144,
+   "coarse_auc5": NaN,
+   "coarse_success5": NaN,
+   "rule_auc5": 17.77385209130452,
+   "rule_success5": 0.38571428571428573,
+   "oracle_auc5": 27.816341945963735,
+   "rule_is_exact": 0.34285714285714286,
+   "rule_off_by_deg": {
+    "0": 24,
+    "30": 44,
+    "60": 2
+   },
+   "matcher_runs_per_pair": 12.0,
+   "matcher_runs_max": 12,
+   "ms_mean": 1142.8032539420417
+  },
+  "60 | roma": {
+   "pairs": 70,
+   "errors": 0,
+   "metric": "pose_err",
+   "threshold": 5.0,
+   "raw_auc5": 13.63691979345479,
+   "raw_success5": 0.3,
+   "exact_pairs": 70,
+   "exact_auc5": 17.231081461071486,
+   "exact_success5": 0.38571428571428573,
+   "coarse_auc5": NaN,
+   "coarse_success5": NaN,
+   "rule_auc5": 15.97377381603858,
+   "rule_success5": 0.35714285714285715,
+   "oracle_auc5": 26.23996214615914,
+   "rule_is_exact": 0.35714285714285715,
+   "rule_off_by_deg": {
+    "0": 25,
+    "30": 43,
+    "60": 2
+   },
+   "matcher_runs_per_pair": 12.0,
+   "matcher_runs_max": 12,
+   "ms_mean": 1204.1574853475183
+  },
+  "90 | roma": {
+   "pairs": 70,
+   "errors": 0,
+   "metric": "pose_err",
+   "threshold": 5.0,
+   "raw_auc5": 13.70704151050067,
+   "raw_success5": 0.2571428571428571,
+   "exact_pairs": 70,
+   "exact_auc5": 15.824012702887567,
+   "exact_success5": 0.34285714285714286,
+   "coarse_auc5": NaN,
+   "coarse_success5": NaN,
+   "rule_auc5": 16.264845793946712,
+   "rule_success5": 0.37142857142857144,
+   "oracle_auc5": 26.11418301450256,
+   "rule_is_exact": 0.44285714285714284,
+   "rule_off_by_deg": {
+    "0": 31,
+    "30": 37,
+    "90": 2
+   },
+   "matcher_runs_per_pair": 12.0,
+   "matcher_runs_max": 12,
+   "ms_mean": 1218.5735401271986
+  },
+  "135 | roma": {
+   "pairs": 70,
+   "errors": 0,
+   "metric": "pose_err",
+   "threshold": 5.0,
+   "raw_auc5": 2.4003307848847433,
+   "raw_success5": 0.05714285714285714,
+   "exact_pairs": 0,
+   "exact_auc5": NaN,
+   "exact_success5": NaN,
+   "coarse_auc5": NaN,
+   "coarse_success5": NaN,
+   "rule_auc5": 17.303494239303006,
+   "rule_success5": 0.4142857142857143,
+   "oracle_auc5": 26.377388856682643,
+   "rule_is_exact": NaN,
+   "rule_off_by_deg": {
+    "15": 49,
+    "45": 20,
+    "75": 1
+   },
+   "matcher_runs_per_pair": 12.0,
+   "matcher_runs_max": 12,
+   "ms_mean": 1236.4468985497729
+  },
+  "180 | roma": {
+   "pairs": 70,
+   "errors": 0,
+   "metric": "pose_err",
+   "threshold": 5.0,
+   "raw_auc5": 0.0,
+   "raw_success5": 0.0,
+   "exact_pairs": 70,
+   "exact_auc5": 15.556085210453926,
+   "exact_success5": 0.37142857142857144,
+   "coarse_auc5": NaN,
+   "coarse_success5": NaN,
+   "rule_auc5": 15.706313987129949,
+   "rule_success5": 0.35714285714285715,
+   "oracle_auc5": 27.324090174199757,
+   "rule_is_exact": 0.8285714285714286,
+   "rule_off_by_deg": {
+    "0": 58,
+    "30": 11,
+    "60": 1
+   },
+   "matcher_runs_per_pair": 12.0,
+   "matcher_runs_max": 12,
+   "ms_mean": 1163.0785559255553
+  }
+ }
+}

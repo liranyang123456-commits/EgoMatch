@@ -110,12 +110,53 @@ Fig.~\ref{fig:s5} shows the chained trajectories of Table~VII of the paper for t
 \end{figure}
 
 \section*{S6. The EgoDeform Simulation}
+\sloppy
 EgoDeform is produced by the EgoDeform-Sim generator (\url{https://github.com/liranyang123456-commits/EgoRecon-XL}), which renders an endoscope moving inside colon meshes from C3VDv2 with Blender. Each scene is rendered three times with identical seeds: with camera motion only, with tissue deformation only, and with both. Because the three versions share every random draw, the camera flow and the tissue flow of the coupled version are known separately and exactly.
 
 \emph{Scene factors.} The 191 scenes vary one factor group at a time: camera trajectories (for example constant roll about the optical axis, smooth orbits, periodic forward--backward motion, and remote-center-of-motion tremor); imaging conditions (high-frequency texture, low light, sensor noise, specular highlights); temporal patterns (slow drift, impulses); couplings between camera and tissue motion; nine tissue-deformation programs (among them centerline shift, torsion, local push, peristalsis, and respiration) at amplitudes from 2 to 8~mm; the fraction of static tissue (0 to 0.5); and compound motions.
 
-\emph{Pairs and ground truth.} Training pairs link frames $k$ and $k+16$ (0.533~s). Every pair stores both RGB images, the metric depth of the first frame (mm), the intrinsics, the relative camera pose, the observed flow, its camera and tissue components, a visibility mask, and a static-anchor mask. EpiHDec is trained on the 30,366 pairs of 171 scenes. Twenty scenes are held out as whole groups so that no variant of a held-out factor is seen in training: four camera trajectories (\texttt{camera\_03\_roll\_constant}, \texttt{camera\_04\_orbit\_smooth\_point\_to\_point}, \texttt{camera\_07\_forward\_backward\_periodic}, \texttt{camera\_09\_rcm\_tremor}), the four imaging conditions, two temporal patterns, two couplings, four deformations at their largest amplitude, two static fractions, one compound motion, and one tissue-only motion.
+\emph{Pairs and ground truth.} Training pairs link frames $k$ and $k+16$ (0.533~s). Every pair stores both RGB images, the metric depth of the first frame (mm), the intrinsics, the relative camera pose, the observed flow, its camera and tissue components, a visibility mask, and a static-anchor mask. EpiHDec is trained on the 30,366 pairs of 171 scenes. Twenty scenes are held out as whole groups so that no variant of a held-out factor is seen in training: four camera trajectories (\texttt{camera\_03\_roll\_constant}, \texttt{camera\_04\_orbit\_smooth\_\allowbreak point\_to\_point}, \texttt{camera\_07\_forward\_\allowbreak backward\_periodic}, \texttt{camera\_09\_rcm\_tremor}), the four imaging conditions, two temporal patterns, two couplings, four deformations at their largest amplitude, two static fractions, one compound motion, and one tissue-only motion.
 
 \emph{Test sets.} The benchmark of Tables~III and~IV of the paper uses 150 pairs of the held-out scenes at $256\times320$. The motion split of Table~VI uses the camera-only pairs of this set (57) and further held-out pairs with tissue deformation only or with both motions, at near (5--15 frames) and wide (30--45 frames) gaps. Rolls are applied to the second image about its principal point, so their ground truth is exact.
+
+\clearpage
+\section*{S7. YFCC100M per Scene and a Fine-Tuned Matcher}
+\emph{YFCC100M.} Table~\ref{tab:s7yfcc} lists the four YFCC100M test scenes. Sacr\'e-C\oe ur shows the landmark of MegaDepth scene 0022, which is part of our training data, so the zero-shot row of Table~VI of the paper pools the other three scenes. Including it changes the gap between EpiHDec-X and the oracle at $60^\circ$ by at most 0.1 points.
+
+\begin{table}[h]
+\centering
+\caption{YFCC100M, Pose AUC@5 (\%) as Plain / SIFT / EpiHDec-X (Oracle in parentheses); $|\Delta\theta|$: median roll error of EpiHDec-X ($^\circ$). $^\ast$Landmark of MegaDepth 0022 (training data).}
+\label{tab:s7yfcc}
+\begin{adjustbox}{max width=\textwidth}
+\footnotesize
+\begin{tabular}{lccc ccc}
+\toprule
+Scene & Roll & $n$ & $|\Delta\theta|$\dn & SP+LG\up & ELoFTR\up & RoMa\up \\
+\midrule
+\tabinput{tables/s7_yfcc.tex}
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\emph{Fine-tuning the matcher instead.} ELoFTR was fine-tuned from its released outdoor weights with the training step of the released code for 5,000 updates (learning rate $2\times10^{-4}$, 500 warm-up updates, cosine decay, effective batch 8, images at 832 pixels) on MegaDepth scenes 0015 and 0022. With probability 0.5 the second image is rolled by $20^\circ$--$180^\circ$ with random sign, exactly as the benchmark rolls it, and the supervision follows the rolled depth and motion (``roll-FT''). A control (``FT'') repeats the fine-tuning without rolls. MegaDepth-1500 is not reported because it shares the fine-tuning scenes. Table~\ref{tab:s7ft} uses the pairs of the paper's tables; ``+X'' de-rolls with EpiHDec-X.
+
+\begin{table}[h]
+\centering
+\caption{Released vs.\ fine-tuned ELoFTR, Pose AUC@5 (\%, $\uparrow$). \textbf{Bold} / \underline{Underline}: best / second non-oracle column; ---: not yet evaluated.}
+\label{tab:s7ft}
+\begin{adjustbox}{max width=\textwidth}
+\footnotesize
+\begin{tabular}{lcc cc cc cc c}
+\toprule
+& & & \multicolumn{2}{c}{ELoFTR (released)} & \multicolumn{2}{c}{FT (no rolls)} & \multicolumn{2}{c}{Roll-FT} & \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+Benchmark & Roll & $n$ & Plain & +X & Plain & +X & Plain & +X & \emph{Oracle} \\
+\midrule
+\tabinput{tables/s7_ft.tex}
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
 
 \end{document}

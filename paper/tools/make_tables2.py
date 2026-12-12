@@ -66,7 +66,11 @@ def priors():
                 v = []
                 for r in (60, 90, 135, 180):
                     try:
-                        c = summary(f"search_{b}_r{r}").get(f"{r} | eloftr")
+                        if b == "sim":
+                            p = os.path.join(ROOT, "server_results", "new1212", "tip_search_sim_c247pairs_ps3", "summary.json")
+                            c = json.loads(open(p, encoding="utf-8").read().replace("NaN", "null"))["summary"].get(f"{r} | eloftr")
+                        else:
+                            c = summary(f"search_{b}_r{r}").get(f"{r} | eloftr")
                     except FileNotFoundError:
                         c = None
                     v.append(None if c is None else c["rule_auc5"])
@@ -119,6 +123,41 @@ def interfaces():
     open(os.path.join(TEX, "tab_interfaces_body.tex"), "w", encoding="utf-8").write("\n".join(lines))
 
 
+NEW = os.path.join(ROOT, "server_results", "new1212")
+YFCC3 = ("buckingham_palace", "notre_dame_front_facade", "reichstag")
+
+
+def _jl(path):
+    last = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                r = json.loads(line.replace("NaN", "null"))
+                last[(float(r["roll"]), r["pair"], r["method"], r["arm"])] = r
+    return last
+
+
+def yfcc_pooled(scenes=YFCC3):
+    """summary-format dict pooled over YFCC100M scenes: Pose AUC@5 over the pairs of every listed scene."""
+    from recs import pose_auc5
+    pe, roll_err = {}, {}
+    for sc in scenes:
+        for (r, p, m, a), rec in _jl(os.path.join(NEW, f"yfcc_c247_{sc}", "records.jsonl")).items():
+            if m == "epihdec":
+                if rec.get("dec_roll_err") is not None:
+                    roll_err.setdefault(r, []).append(rec["dec_roll_err"])
+                continue
+            e = rec.get("pose_err_poselib")
+            pe.setdefault((r, m, a), []).append(90.0 if e is None else e)
+    s = {}
+    for (r, m, a), errs in pe.items():
+        s[f"all | {r} | {m} | {a}"] = {"auc_poselib": {"auc@5": pose_auc5(errs)}, "pairs": len(errs)}
+    for r, v in roll_err.items():
+        s[f"all | {r} | epihdec | model"] = {"dec_roll_err": float(np.median(v))}
+    return s
+
+
 # ------------------------------------------------------------------ OOD + motion split
 def ood():
     L = []
@@ -140,13 +179,15 @@ def ood():
     open(os.path.join(TEX, "tab_split_body.tex"), "w", encoding="utf-8").write("\n".join(L))
 
     L = []
-    suites = [("YFCC100M~\\cite{jin2021imc}", "yfcc_c247_buckingham_palace", False), ("KITTI~\\cite{geiger2012kitti}", "kitti_c247", True),
+    suites = [("YFCC100M~\\cite{jin2021imc}", "YFCC3", False), ("KITTI~\\cite{geiger2012kitti}", "kitti_c247", True),
               ("Bonn~\\cite{palazzolo2019bonn}", "bonn_c247", True), ("StereoMIS~\\cite{hayoz2023stereomis}", "stmis_c247", True),
               ("SCARED~\\cite{allan2021scared}", None, False)]
     for name, d, has_sel in suites:
         for r in ("0.0", "60.0"):
             if d is None:
                 s = summary("c247_scared0") if r == "0.0" else summary("c247_scaredroll_fp32")
+            elif d == "YFCC3":
+                s = yfcc_pooled()
             else:
                 s = summary(d)
             e = s.get(f"all | {r} | epihdec | model") or {}

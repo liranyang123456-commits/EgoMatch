@@ -3,6 +3,7 @@ simfull_c247_both_wide                     PASS                                 
 simfull_c247_tis_near                      PASS                                                         cells   58 problems   0 err   0/  0 skip   0/  0 fallback   0 dup 18502 pairs 320 (expected 320)
 simfull_c247_tis_wide                      PASS                                                         cells   58 problems   0 err   0/  0 skip   0/  0 fallback   0 dup 15718 pairs 272 (expected 272)
 yfcc_c247_buckingham_palace                PASS                                                         cells   58 problems   0 err   0/  0 skip   0/  0 fallback   0 dup 54752 pairs 945 (expected 945)
+yfcc_c247_sacre_coeur                      PASS                                                         cells   58 problems   0 err   0/  0 skip   0/  0 fallback   0 dup 54172 pairs 935 (expected 935)
 bonn_c247                                  PASS                                                         cells   88 problems   0 err   0/  0 skip   0/  0 fallback   0 dup 72512 pairs 825 (expected 825)
 kitti_c247                                 PASS                                                         cells   88 problems   0 err   0/  0 skip   0/  0 fallback   0 dup 39512 pairs 450 (expected 450)
 sel247_md_b                                PASS                                                         cells  174 problems   0 err   0/  0 skip   0/  0 fallback   0 dup 25926 pairs 150 (expected 150)

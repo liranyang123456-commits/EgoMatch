@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# 2026-12-12 (TIP agent): roll sweep of MegaDepth-1500 (step 10, the 150 pairs of c247x_md_*) with the scene-disjoint
+# copy of model 247: SP+LG, ELoFTR, RoMa; rolls 0 30 60 90 135 180 -- the pairs and arms of c247x_md_r0 / _a / _b, so
+# the rolled mean of the SOTA table can be recomputed with this checkpoint.  Evaluation only.
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos"
+R="${EGOMATCH_RESULTS}/bench"
+CKPT="${EGOMATCH_RUNS}/s3x_cross_mdclean/checkpoint_step0080000.pt"
+[[ -s "${CKPT}" ]] || { echo "the checkpoint is missing: ${CKPT}"; exit 1; }
+ck="${EGOMATCH_RUNS}/_tip_ckpt_mdc_mdsweep.pt"
+cp "${CKPT}" "${ck}"
+failed=0
+echo "=== mdclean, megadepth1500 roll sweep  $(date '+%F %T')"
+python tools/run_bench.py --bench megadepth1500 --root "${EGOMATCH_DATA}/megadepth_1500" --roma-variant outdoor --step 10 \
+    --methods sp_lg eloftr roma --arms raw deroll_oracle deroll_sift deroll_model --roll 0 30 60 90 135 180 \
+    --epihdec "${ck}" --workers 4 --out "${R}/mdc_md_sweep" || { echo "failed: mdc_md_sweep"; failed=1; }
+rm -f "${ck}"
+(( failed > 0 )) && { echo "=== a step failed  $(date '+%F %T')"; exit 1; }
+echo "=== done  $(date '+%F %T')"
