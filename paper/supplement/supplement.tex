@@ -139,11 +139,11 @@ Scene & Roll & $n$ & $|\Delta\theta|$\dn & SP+LG\up & ELoFTR\up & RoMa\up \\
 \end{adjustbox}
 \end{table}
 
-\emph{Fine-tuning the matcher instead.} ELoFTR was fine-tuned from its released outdoor weights with the training step of the released code for 5,000 updates (learning rate $2\times10^{-4}$, 500 warm-up updates, cosine decay, effective batch 8, images at 832 pixels) on MegaDepth scenes 0015 and 0022. With probability 0.5 the second image is rolled by $20^\circ$--$180^\circ$ with random sign, exactly as the benchmark rolls it, and the supervision follows the rolled depth and motion (``roll-FT''). A control (``FT'') repeats the fine-tuning without rolls. MegaDepth-1500 is not reported because it shares the fine-tuning scenes. Table~\ref{tab:s7ft} uses the pairs of the paper's tables; ``+X'' de-rolls with EpiHDec-X.
+\emph{Fine-tuning the matcher instead.} ELoFTR was fine-tuned from its released outdoor weights with the training step of the released code for 5,000 updates (learning rate $2\times10^{-4}$, 500 warm-up updates, cosine decay, effective batch 8, images at 832 pixels) on MegaDepth scenes 0015 and 0022. With probability 0.5 the second image is rolled by $20^\circ$--$180^\circ$ with random sign, exactly as the benchmark rolls it, and the supervision follows the rolled depth and motion (``roll-FT''). A control (``FT'') repeats the fine-tuning without rolls. MegaDepth-1500 is not reported because it shares the fine-tuning scenes. Table~\ref{tab:s7ft} uses the pairs of the paper's tables; ``+X'' de-rolls with EpiHDec-X. The roll augmentation recovers part of the accuracy at $60^\circ$ (TUM: 0.4\% to 16.8\%; tissue-only endoscopy: 0.4\% to 57.5\%) but stays far below the released ELoFTR with EpiHDec-X (30.0\% and 88.1\%). On upright pairs it costs accuracy beyond that of the fine-tuning itself (TUM: 31.1\% to 27.8\%; ScanNet-1500: 21.8\% to 14.4\%), and de-rolling the fine-tuned matchers helps less than de-rolling the released one.
 
 \begin{table}[h]
 \centering
-\caption{Released vs.\ fine-tuned ELoFTR, Pose AUC@5 (\%, $\uparrow$). \textbf{Bold} / \underline{Underline}: best / second non-oracle column; ---: not yet evaluated.}
+\caption{Released vs.\ fine-tuned ELoFTR, Pose AUC@5 (\%, $\uparrow$). \textbf{Bold} / \underline{Underline}: best / second non-oracle column.}
 \label{tab:s7ft}
 \begin{adjustbox}{max width=\textwidth}
 \footnotesize

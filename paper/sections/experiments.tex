@@ -87,7 +87,7 @@ We compare four groups. (i) Nine frozen upright matchers: SIFT~\cite{lowe2004sif
 
 \emph{Results.} Frozen matchers fail beyond $30^\circ$--$90^\circ$; RoMa reaches zero at $135^\circ$ in every 3-D domain. The VGGT prior keeps them working at moderate roll but fails at $180^\circ$ (RoMa+VGGT: 17.4\% on MegaDepth-1500, 12.9\% on endoscopy). Among retrained methods, LoMa-R is the most stable outdoors (66.6\% rolled mean) and RoMa~v2 is strongest indoors, but RoMa~v2 drops to 45.0\% at $180^\circ$ on MegaDepth-1500 and to 30.3\% on endoscopy. With EpiHDec-X, frozen RoMa keeps 69.7\%--72.1\% at every roll on MegaDepth-1500 (rolled mean 70.8\%), 4.2 points above LoMa-R (95\% CI [1.9, 6.5]) and 6.7 points above RoMa~v2. On endoscopy its rolled mean of 55.3\% exceeds RoMa~v2 by 11.4 points (CI [8.5, 14.6]) and LoMa-R by 17.7 points; even frozen ELoFTR with EpiHDec-X (49.2\%) is 5.2 points above RoMa~v2 (CI [1.8, 8.6]), although its per-pair wins are balanced (368/382). On TUM RGB-D the difference to RoMa~v2 is $-0.8$ points (CI [$-2.8$, 1.0]), and on 7-Scenes $-2.4$ points (CI [$-5.3$, 0.2]); with arbitration, ELoFTR reaches 17.5\% on 7-Scenes, equal to RoMa~v2, and 100\% on HPatches. ScanNet-1500 is the exception: RoMa with EpiHDec-X (25.8\%) stays 4.6 points below RoMa~v2 (CI [$-6.7$, $-2.5$]). With the exact roll, frozen RoMa would reach 30.2\%, level with RoMa~v2, so the gap is caused by misread rolls of wide-baseline indoor pairs (Section~\ref{subsec:main_eval}), not by the base matcher. Upright accuracy is kept on MegaDepth-1500 (RoMa: 70.7\% plain, 71.3\% with EpiHDec-X); on upright endoscopy, de-rolling costs 1.5--4.0 points, which the gate of Section~\ref{subsec:priors_eval} removes. Over the six domains, RoMa with EpiHDec-X and arbitration has the best average rank (2.5), followed by RoMa~v2 (2.7), RoMa with EpiHDec-X (3.7), and LoMa-R (4.2).
 
-\emph{Retraining the matcher.} As a control, ELoFTR fine-tuned for 5,000 updates with rolls of $20^\circ$--$180^\circ$ reaches 16.8\% on TUM and 57.5\% on tissue-only endoscopy at $60^\circ$ (frozen ELoFTR with EpiHDec-X: 30.0\% and 88.1\%) and loses 4.3 points on upright TUM (supplementary Section~S7).
+\emph{Retraining the matcher.} As a control, ELoFTR fine-tuned for 5,000 updates with rolls of $20^\circ$--$180^\circ$ reaches 16.8\% on TUM and 57.5\% on tissue-only endoscopy at $60^\circ$ (frozen ELoFTR with EpiHDec-X: 30.0\% and 88.1\%) and loses 3.3 points on upright TUM against the same fine-tuning without rolls (supplementary Section~S7).
 
 \emph{Conclusion.} With an ego-motion decoupler, a frozen matcher matches or exceeds retrained rotation-robust matchers in every domain except ScanNet-1500.
 
@@ -220,7 +220,7 @@ We compare four groups. (i) Nine frozen upright matchers: SIFT~\cite{lowe2004sif
 Pairwise accuracy does not show whether errors accumulate. We therefore chain the relative poses of consecutive frames over seven complete held-out TUM sequences (12,159 links) with the whole stream rolled by $60^\circ$ (Table~\ref{tab:traj}). Without a prior, the rotation error per link is $46^\circ$--$105^\circ$ and the trajectories are meaningless. EpiHDec-L leaves $10.3^\circ$--$28.1^\circ$ per link on the walking sequences, where people cover large parts of the image. EpiHDec-X produces no failed link on the four main sequences and reduces the drift to $0.38^\circ$--$3.86^\circ$ per link, equal to the oracle on \texttt{fr2/desk} ($0.38^\circ$, ATE 0.984~m versus 0.976~m) and $47\times$ lower than EpiHDec-L on \texttt{walk\_xyz} ($0.60^\circ$ versus $28.1^\circ$). A 12-angle search reaches $0.59^\circ$--$0.70^\circ$ per link on the walking sequences, at twelve matcher passes per link. 
 \begin{table*}[!t]
   \centering
-  \caption{Ablations (10,000-Step Schedule, One Setting Changed Each) and Runtime. Left: Trainable Parameters, Median Rotation Error on Upright MegaDepth-1500 ($^\circ$, $\downarrow$), ELoFTR Pose AUC@5 at $60^\circ$ (\%, $\uparrow$), and Share of Pairs With $|\Delta\theta|\le15^\circ$ on MegaDepth / ScanNet (\%, $\uparrow$). Right: Median Latency on an A100 (ms, $\downarrow$).}
+  \caption{Ablations (10,000-Step Schedule, One Setting Changed Each) and Runtime. Left: Trainable Parameters, Median Rotation Error on Upright MegaDepth-1500 ($^\circ$, $\downarrow$), ELoFTR Pose AUC@5 at $60^\circ$ (\%, $\uparrow$), and Share of Pairs With $|\Delta\theta|\le15^\circ$ on MegaDepth / ScanNet (\%, $\uparrow$). Right: Median Latency on an Idle A100 (ms, $\downarrow$).}
   \label{tab:ablations}
   \setlength{\tabcolsep}{2.6pt}
   \renewcommand{\arraystretch}{1.04}
@@ -245,19 +245,15 @@ Pairwise accuracy does not show whether errors accumulate. We therefore chain th
     \toprule
     Component (ms) & MegaDepth\dn & ScanNet\dn \\
     \midrule
-    \multicolumn{3}{l}{\emph{Idle GPU}} \\
-    EpiHDec-X forward (\texttt{bf16}) & \textbf{95.2} & \textbf{94.7} \\
-    EpiHDec-X incl.\ image I/O & 205.4 & 135.8 \\
-    EpiHDec-X forward (\texttt{fp32}) & 124.5 & 118.9 \\
-    SP+LG / ELoFTR / RoMa & 28.1 / 75.2 / 320.1 & 27.1 / 33.4 / 317.3 \\
+    EpiHDec-X forward (\texttt{bf16}) & \textbf{95.9} & \textbf{97.4} \\
+    EpiHDec-X incl.\ image I/O & 205.0 & 139.3 \\
+    EpiHDec-X forward (\texttt{fp32}) & 125.7 & 118.8 \\
+    VGGT forward, camera + depth & 141.4 & 141.4 \\
+    VGGT forward, track queries & 1,120.2 & 1,120.0 \\
+    SP+LG / ELoFTR / RoMa & 27.8 / 75.2 / 303.9 & 26.9 / 34.4 / 301.5 \\
     12-angle search, SP+LG & 607.8 & 511.2 \\
     12-angle search, ELoFTR & 2,309.3 & 1,730.3 \\
     12-angle search, RoMa & 7,014.3 & 6,034.5 \\
-    \midrule
-    \multicolumn{3}{l}{\emph{Shared GPU (other jobs running)}} \\
-    EpiHDec incl.\ image I/O & \textbf{265.5} & \textbf{191.3} \\
-    VGGT camera + depth & 390.3 & 384.5 \\
-    VGGT with track queries & 1,645.0 & 1,637.4 \\
     \bottomrule
   \end{tabular}%
   }
@@ -268,4 +264,4 @@ Pairwise accuracy does not show whether errors accumulate. We therefore chain th
 \label{subsec:ablations}
 \emph{Ablations.} Each ablation changes one setting of a 10,000-step reference run with the local read-out (Table~\ref{tab:ablations}, left). Without DINOv2, the decoupler never reads a roll correctly beyond $0^\circ$ and its upright rotation error grows to $11.4^\circ$; with all ViT blocks frozen, no roll of $90^\circ$ or more is read correctly; without roll augmentation the decoupler fails from $60^\circ$ on. DINOv2-S and DINOv2-L raise the upright rotation error ($7.9^\circ$ and $6.8^\circ$ versus $4.7^\circ$) and give no consistent gain in roll recall. The largest single effect comes from the read-out: cross-attended similarity raises ELoFTR at $60^\circ$ from 21.2\% to 64.4\% after 10,000 steps. After the full schedule, EpiHDec-X reads 91\%--98\% of MegaDepth-1500 pairs within $15^\circ$ at every roll (90\% within $5^\circ$ at $180^\circ$) and 25\%--73\% of zero-shot ScanNet-1500 pairs, against 23\%--51\% for EpiHDec-L.
 
-\emph{Runtime.} On an idle A100, the EpiHDec-X forward pass takes about 95~ms in \texttt{bf16}, or 136--205~ms including image loading and resizing (Table~\ref{tab:ablations}, right). Added to ELoFTR, this is 170~ms per pair, against 2.3~s for a 12-angle search. VGGT was timed while other jobs shared the GPU; under comparable load, EpiHDec with image I/O took 191--266~ms, VGGT's camera and depth heads 385--390~ms, and VGGT with track queries 1.64~s.
+\emph{Runtime.} On an idle A100, the EpiHDec-X forward pass takes 96--97~ms in \texttt{bf16}, or 139--205~ms including image loading and resizing (Table~\ref{tab:ablations}, right). Added to ELoFTR, this is about 170~ms per pair, against 2.3~s for a 12-angle search. In the same session, the forward pass of VGGT takes 141~ms with its camera and depth heads and 1.12~s with track queries.
