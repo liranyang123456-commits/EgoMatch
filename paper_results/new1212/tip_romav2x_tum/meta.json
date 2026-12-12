@@ -1,1 +1,0 @@
-{"bench": "tum", "size": [480, 640], "pairs": 120, "external": true, "rolls": [0.0, 30.0, 60.0, 90.0, 135.0, 180.0], "step": 1, "max_pairs": null, "split": "v", "sequences": ["freiburg2_desk", "freiburg3_walking"]}
