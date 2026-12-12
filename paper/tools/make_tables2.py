@@ -124,7 +124,7 @@ def interfaces():
 
 
 NEW = os.path.join(ROOT, "server_results", "new1212")
-YFCC3 = ("buckingham_palace", "notre_dame_front_facade", "reichstag")
+YFCC4 = ("buckingham_palace", "notre_dame_front_facade", "reichstag", "sacre_coeur")
 
 
 def _jl(path):
@@ -138,7 +138,7 @@ def _jl(path):
     return last
 
 
-def yfcc_pooled(scenes=YFCC3):
+def yfcc_pooled(scenes=YFCC4):
     """summary-format dict pooled over YFCC100M scenes: Pose AUC@5 over the pairs of every listed scene."""
     from recs import pose_auc5
     pe, roll_err = {}, {}
@@ -179,14 +179,14 @@ def ood():
     open(os.path.join(TEX, "tab_split_body.tex"), "w", encoding="utf-8").write("\n".join(L))
 
     L = []
-    suites = [("YFCC100M~\\cite{jin2021imc}", "YFCC3", False), ("KITTI~\\cite{geiger2012kitti}", "kitti_c247", True),
+    suites = [("YFCC100M~\\cite{jin2021imc}", "YFCC4", False), ("KITTI~\\cite{geiger2012kitti}", "kitti_c247", True),
               ("Bonn~\\cite{palazzolo2019bonn}", "bonn_c247", True), ("StereoMIS~\\cite{hayoz2023stereomis}", "stmis_c247", True),
               ("SCARED~\\cite{allan2021scared}", None, False)]
     for name, d, has_sel in suites:
         for r in ("0.0", "60.0"):
             if d is None:
                 s = summary("c247_scared0") if r == "0.0" else summary("c247_scaredroll_fp32")
-            elif d == "YFCC3":
+            elif d == "YFCC4":
                 s = yfcc_pooled()
             else:
                 s = summary(d)

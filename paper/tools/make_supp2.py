@@ -6,12 +6,12 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from make_tables2 import NEW, YFCC3, bold_best, deco, f1, yfcc_pooled  # noqa: E402
+from make_tables2 import NEW, YFCC4, bold_best, deco, f1, yfcc_pooled  # noqa: E402
 
 HERE = os.path.dirname(__file__)
 OUT = os.path.join(os.path.dirname(HERE), "supplement", "tables")
 SC = {"buckingham_palace": "Buckingham Palace", "notre_dame_front_facade": "Notre-Dame", "reichstag": "Reichstag",
-      "sacre_coeur": "Sacr\\'e-C\\oe ur$^\\ast$"}
+      "sacre_coeur": "Sacr\\'e-C\\oe ur"}
 
 
 def auc(s, key):
@@ -21,7 +21,7 @@ def auc(s, key):
 
 def yfcc():
     L = []
-    groups = [(SC[s], (s,)) for s in SC] + [("Three scenes (paper)", YFCC3), ("All four scenes", tuple(SC))]
+    groups = [(SC[s], (s,)) for s in SC] + [("All four (paper)", YFCC4)]
     for gi, (name, scenes) in enumerate(groups):
         s = yfcc_pooled(scenes)
         if gi == len(SC):
@@ -67,8 +67,34 @@ def ft():
     open(os.path.join(OUT, "s7_ft.tex"), "w", encoding="utf-8").write("\n".join(L[:-1]))
 
 
+def romav2x():
+    d = json.load(open(os.path.join(HERE, "romav2x.json"), encoding="utf-8"))
+    names = {"md": "MegaDepth-1500", "sn": "ScanNet-1500", "tum": "TUM RGB-D", "7s": "7-Scenes", "sim": "Endoscopy"}
+    rows = [("romav2|raw", "RoMa~v2"), ("romav2|x", "RoMa~v2 + EpiHDec-X"), ("roma|ours", "RoMa + EpiHDec-X"),
+            ("roma|oracle", "\\emph{RoMa, exact roll}")]
+    rolls = ["0", "30", "60", "90", "135", "180"]
+    L = []
+    for b, name in names.items():
+        v = d[b]
+        cols = [[v["per_roll"][r][k] for k, _ in rows] for r in rolls] + [[v["rolled"][k] for k, _ in rows]]
+        marks = [bold_best(c, skip=(3,)) for c in cols]
+        for i, (k, lab) in enumerate(rows):
+            cells = []
+            for j, c in enumerate(cols):
+                s = f1(c[i])
+                cells.append(f"\\emph{{{s}}}" if i == 3 else deco(s, marks[j].get(i, "")))
+            head = f"\\multirow{{4}}{{*}}{{{name} ({v['n']})}}" if i == 0 else ""
+            L.append(f"{head} & {lab} & " + " & ".join(cells) + " \\\\")
+        ci = v["ci_v2x_minus_v2"]
+        L.append(f" & \\multicolumn{{8}}{{l}}{{\\scriptsize gain of RoMa~v2 + EpiHDec-X over RoMa~v2 (rolled mean): "
+                 f"{v['rolled']['romav2|x'] - v['rolled']['romav2|raw']:+.1f}, 95\\% CI [{ci[0]:.1f}, {ci[1]:.1f}]}} \\\\")
+        L.append("\\midrule")
+    open(os.path.join(OUT, "s8_romav2x.tex"), "w", encoding="utf-8").write("\n".join(L[:-1]))
+
+
 if __name__ == "__main__":
     yfcc()
     ft()
+    romav2x()
     print(open(os.path.join(OUT, "s7_yfcc.tex"), encoding="utf-8").read())
     print(open(os.path.join(OUT, "s7_ft.tex"), encoding="utf-8").read())

@@ -1,0 +1,1 @@
+{"bench": "egodeform", "size": [256, 320], "pairs": 150, "external": true, "rolls": [0.0, 30.0, 60.0, 90.0, 135.0, 180.0], "step": 1, "max_pairs": null, "split": "v", "sequences": null}

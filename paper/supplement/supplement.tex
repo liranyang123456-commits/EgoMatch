@@ -121,11 +121,11 @@ EgoDeform is produced by the EgoDeform-Sim generator (\url{https://github.com/li
 
 \clearpage
 \section*{S7. YFCC100M per Scene and a Fine-Tuned Matcher}
-\emph{YFCC100M.} Table~\ref{tab:s7yfcc} lists the four YFCC100M test scenes. Sacr\'e-C\oe ur shows the landmark of MegaDepth scene 0022, which is part of our training data, so the zero-shot row of Table~VI of the paper pools the other three scenes. Including it changes the gap between EpiHDec-X and the oracle at $60^\circ$ by at most 0.1 points.
+\emph{YFCC100M.} Table~\ref{tab:s7yfcc} lists the four YFCC100M test scenes; the zero-shot row of Table~VI of the paper pools them. None of the four landmarks occurs in our training scenes (MegaDepth 0015, St.~Peter's Square, and 0022, Brandenburg Gate); a DINOv2 retrieval check matches each of them to a different MegaDepth scene (Buckingham Palace 0017, Notre-Dame 0004, Reichstag 0048, Sacr\'e-C\oe ur 0013). The largest gap to the oracle is on Notre-Dame, where the median roll error at $60^\circ$ is $10.8^\circ$.
 
 \begin{table}[h]
 \centering
-\caption{YFCC100M, Pose AUC@5 (\%) as Plain / SIFT / EpiHDec-X (Oracle in parentheses); $|\Delta\theta|$: median roll error of EpiHDec-X ($^\circ$). $^\ast$Landmark of MegaDepth 0022 (training data).}
+\caption{YFCC100M, Pose AUC@5 (\%) as Plain / SIFT / EpiHDec-X (Oracle in parentheses); $|\Delta\theta|$: median roll error of EpiHDec-X ($^\circ$).}
 \label{tab:s7yfcc}
 \begin{adjustbox}{max width=\textwidth}
 \footnotesize
@@ -154,6 +154,26 @@ Scene & Roll & $n$ & $|\Delta\theta|$\dn & SP+LG\up & ELoFTR\up & RoMa\up \\
 Benchmark & Roll & $n$ & Plain & +X & Plain & +X & Plain & +X & \emph{Oracle} \\
 \midrule
 \tabinput{tables/s7_ft.tex}
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\clearpage
+\section*{S8. EpiHDec-X With RoMa~v2}
+RoMa~v2 is evaluated as released on the exported roll pairs of Table~III of the paper. For ``RoMa~v2 + EpiHDec-X'', image $B$ of each pair is un-rolled by the roll that EpiHDec-X predicted for that pair in the runs of Table~III, RoMa~v2 matches the un-rolled pair, matches in the invalid border are dropped, and the remaining matches are mapped back into the rolled image before scoring, exactly as for the de-rolled frozen matchers. Table~\ref{tab:s8} uses the identical pairs of Table~III.
+
+\begin{table}[h]
+\centering
+\caption{RoMa~v2 with and without EpiHDec-X, Pose AUC@5 (\%, $\uparrow$) per roll and rolled mean over $30^\circ$--$180^\circ$; number of pairs in parentheses. \textbf{Bold}: best non-oracle row; 95\% pair-bootstrap interval of the gain below each block.}
+\label{tab:s8}
+\begin{adjustbox}{max width=\textwidth}
+\footnotesize
+\begin{tabular}{ll ccccccc}
+\toprule
+Domain & Method & $0^\circ$ & $30^\circ$ & $60^\circ$ & $90^\circ$ & $135^\circ$ & $180^\circ$ & Rolled \\
+\midrule
+\tabinput{tables/s8_romav2x.tex}
 \bottomrule
 \end{tabular}
 \end{adjustbox}

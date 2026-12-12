@@ -47,12 +47,13 @@ supplementary material.
 
 Notes for a fair reading: our MegaDepth training index covers scenes 0015 and 0022, which are also the scenes of
 MegaDepth-1500 (7 of the 1,500 test pairs, but nearly all test images, occur in training pairs), so MegaDepth-1500
-is an in-domain result for the decoupler. On the three YFCC100M test scenes that share no landmark with our
-training data (Buckingham Palace, Notre-Dame, Reichstag; 2,815 pairs), frozen SP+LG / ELoFTR / RoMa with EpiHDec-X
-reach 61.4 / 69.4 / 72.7 at 60° roll against exact-roll oracles of 62.0 / 70.6 / 72.9; the fourth scene,
-Sacré-Cœur, is the landmark of MegaDepth 0022 and is reported separately (supplement, Section S7). Each model was
-trained once (single seed); a retraining on MegaDepth scenes disjoint from every test set and a second seed are
-in progress (`paper/tools/server/`).
+is an in-domain result for the decoupler. The four YFCC100M test scenes show landmarks absent from our training
+scenes (0015 is St. Peter's Square, 0022 the Brandenburg Gate); on them (3,750 pairs), frozen SP+LG / ELoFTR / RoMa
+with EpiHDec-X reach 65.9 / 73.2 / 76.2 at 60° roll against exact-roll oracles of 66.5 / 74.3 / 76.4. EpiHDec-X also
+plugs into RoMa v2: on the pairs of the table above it raises its rolled mean by 8.5 points on MegaDepth-1500,
+11.8 on endoscopy, and 1.8 on ScanNet-1500 (supplement, Section S8). Each model was trained once (single seed); a
+retraining on 140 MegaDepth scenes disjoint from every test set and a second seed are in progress
+(`paper/tools/server/`).
 
 ## Repository layout
 
