@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# 2026-12-12 (TIP agent): RoMa v2 with the EpiHDec-X de-roll on the identical pairs of the SOTA table.  The roll estimate
+# of every pair is read from the model-247 runs of that table (c247x_*, final4_hpatches); image 1 of the exported roll
+# pairs (results/export/roll_*) is un-rolled by it (tip_extra/tip_romav2x.py export), RoMa v2 matches the un-rolled pair
+# in its own environment, the matches are carried back into the rolled image (tip_romav2x.py map) and scored by
+# tools/bench_import.py against the original export -> results/bench/tip_romav2x_<bench> (method romav2, arm deroll_model).
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+W="${EGOMATCH_WORKSPACE}"; X="${W}/tip_extra"; E="${EGOMATCH_RESULTS}/export"
+PY_MAIN="${W}/.venv/bin/python"
+PY_EXT="${W}/venvs/romav2/bin/python"
+CKPT="${EGOMATCH_WEIGHTS}/hub/checkpoints/romav2.0.1.pt"
+export PYTHONPATH="${W}/repos/RoMaV2/src:${PYTHONPATH:-}" EGOMATCH_DINOV3_DIR="${W}/repos/dinov3"
+cd "${W}"
+failed=0
+for spec in \
+    "md roll_md1500 c247x_md_r0:0 c247x_md_a:30,60 c247x_md_b:90,135,180" \
+    "sn roll_scannet1500 c247x_sn_r0:0 c247x_sn_a:30,60 c247x_sn_b:90,135,180" \
+    "tum roll_tum c247x_tum_r0:0 c247x_tum_a:30,60 c247x_tum_b:90,135,180" \
+    "7s roll_7scenes c247x_7s_r0:0 c247x_7s:30,60,90,135,180" \
+    "sim roll_egodeform c247x_sim_r0:0 c247x_sim_a:30,60 c247x_sim_b:90,135,180" \
+    "hp roll_hpatches final4_hpatches:0,60 c247x_hp:30,90,135,180"; do
+    set -- ${spec}
+    b=$1; src=$2; shift 2
+    dump="${E}/tip_dx_${b}"
+    echo "=== ${b}: export  $(date '+%F %T')"
+    "${PY_MAIN}" "${X}/tip_romav2x.py" export --src "${E}/${src}" --out "${dump}" --runs "$@" || { failed=1; continue; }
+    echo "=== ${b}: match  $(date '+%F %T')"
+    "${PY_EXT}" -u "${EGOMATCH_DIR}/tools/external_match.py" --dump "${dump}" --method romav2 --weights "${CKPT}" \
+        --out "${dump}/matches_romav2.jsonl" 2>&1 | grep -v -E 'Warning|warn' | tail -n 3
+    echo "=== ${b}: map + evaluate  $(date '+%F %T')"
+    "${PY_MAIN}" "${X}/tip_romav2x.py" map --dump "${dump}" --matches "${dump}/matches_romav2.jsonl" \
+        --out "${dump}/matches_romav2_deroll.jsonl" || { failed=1; continue; }
+    "${PY_MAIN}" "${EGOMATCH_DIR}/tools/bench_import.py" --dump "${E}/${src}" --matches "${dump}/matches_romav2_deroll.jsonl" \
+        --run "${EGOMATCH_RESULTS}/bench/tip_romav2x_${b}" --new || failed=1
+done
+(( failed > 0 )) && { echo "=== a step failed  $(date '+%F %T')"; exit 1; }
+echo "=== done  $(date '+%F %T')"

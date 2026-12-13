@@ -37,7 +37,9 @@ except ImportError:                                       # Windows: nothing to 
 LOCK_PATH = "/tmp/egomatch_vram_load.lock"
 CLAIM_DIR = "/tmp/egomatch_vram_claims_v2"               # another directory than the first version: jobs that run that one
 LEDGER_DIR = "/tmp/egomatch_vram_ledger"                 # still stand behind claims and must not see these
-LOAD_MARGIN_MIB = 10000                                  # room the loaded jobs leave for each other's transients
+LOAD_MARGIN_MIB = 5000                                   # room the loaded jobs leave for each other's transients (10,000 until
+                                                          # 2026-12-11 20:50: with calibrated needs and a job holding 8-11 GB it left
+                                                          # a third of the card unused while jobs waited)
 MAX_WAIT_S = 240 * 3600                                  # a job waits up to ten days for room: a training reserves a third of
                                                           # the card for two days (2026-12-11); after the former eight hours the
                                                           # waiting jobs loaded onto the full card one after the other
@@ -209,7 +211,11 @@ def wait_for_gpu_memory(need_mib, margin_mib=LOAD_MARGIN_MIB, max_wait_s=MAX_WAI
             waited = int(time.time() - t0)
             give, loaded = giveable_mib(free, total) if respect_claims else (free, 0)
             older = [need for key, need, _, _ in _entries(CLAIM_DIR) if respect_claims and (mine is None or key < mine[1])]
-            reserved = max(older or [0])                      # first come, first served among the jobs waiting to load
+            older = [need for need in older if give >= need + margin_mib]   # only behind a claim that can load now: one that
+            reserved = max(older or [0])                      # a claim that cannot load now must not block every job behind it
+            #                                              (20:40: 31 GB free, five waiting).  The price (12-12 04:31): when a big
+            #                                              claim falls even 1 MiB short of what it asks, every smaller waiter may
+            #                                              load and the big one is starved for hours: keep a margin of 1 GB.
             if give - reserved >= need_mib + margin_mib or waited >= max_wait_s:
                 if waited > 0:
                     log(f"GPU memory: {free} MiB free, {give} giveable ({loaded} loaded jobs in the ledger), after waiting {waited} s "

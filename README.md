@@ -22,7 +22,8 @@ tools/      run_bench.py (benchmarks and arms), external_match.py (external matc
             traj_bench.py (trajectory chaining), qualitative_roll.py, latency tools
 train/      train_decoupler.py
 probes/     diagnostic probes
-cloud/      reproduction pipeline for one A100: bootstrap, data download, weights, job queue
+cloud/      reproduction pipeline for one A100: bootstrap, data download, weights, job queue;
+            cloud/tip/: scene-disjoint MegaDepth training data and RoMa v2 with EpiHDec-X
 docs/       design notes
 ```
 

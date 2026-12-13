@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# 2026-12-12 (TIP agent) PROPOSED: roll sweeps of the scene-disjoint model (run s3x_cross_mdclean) on the other five
+# domains of the SOTA table, on the pairs of c247x_* / sel247_hp: ScanNet-1500, TUM RGB-D, 7-Scenes, endoscopy, HPatches;
+# rolls 0 30 60 90 135 180; SP+LG, ELoFTR, RoMa; arms raw / deroll_model.  With zzzzzzzzz_mdc_mdsweep (MegaDepth) this
+# decides whether the scene-disjoint model can replace model 247 in every table.  Waits for the final checkpoint itself,
+# so it can sit in an idle lane.  Several hours of GPU next to the trainings.
+#   -> results/bench/mdc_sweep_{sn,tum,7s,sim,hp}
+set -uo pipefail
+cd "${EGOMATCH_DIR}"
+source cloud/common.sh
+egomatch_activate "${EGOMATCH_WORKSPACE}"
+export EGOMATCH_REPOS="${EGOMATCH_WORKSPACE}/repos" OMP_NUM_THREADS=2
+R="${EGOMATCH_RESULTS}/bench"; D="${EGOMATCH_DATA}"
+CKPT="${EGOMATCH_RUNS}/s3x_cross_mdclean/checkpoint_step0080000.pt"
+while [[ ! -s "${CKPT}" ]]; do sleep 600; done
+sleep 120
+ck="${EGOMATCH_RUNS}/_tip_ckpt_mdc_sweep_rest.pt"
+cp "${CKPT}" "${ck}"
+ROLLS=(0 30 60 90 135 180); M=(sp_lg eloftr roma); A=(raw deroll_model)
+failed=0
+run() {   # run <name> <bench args...>
+    local name=$1; shift
+    echo "=== ${name}  $(date '+%F %T')"
+    python tools/run_bench.py "$@" --methods "${M[@]}" --arms "${A[@]}" --roll "${ROLLS[@]}" --epihdec "${ck}" --workers 4 \
+        --out "${R}/mdc_sweep_${name}" || { echo "failed: ${name}"; failed=1; }
+}
+run sn  --bench scannet1500 --root "${D}/scannet_1500" --roma-variant indoor --step 10
+run tum --bench tum --root "${D}/tum_rgbd" --roma-variant indoor --per-stride 10 --sequences freiburg2_desk freiburg3_walking
+run 7s  --bench 7scenes --root "${D}/7scenes" --roma-variant indoor --per-scene 10
+run sim --bench egodeform --root "${D}/egodeform_stride16" --roma-variant indoor --per-scene 3
+run hp  --bench hpatches --root "${D}/hpatches/extracted" --roma-variant outdoor --split all --step 20
+rm -f "${ck}"
+(( failed > 0 )) && { echo "=== a step failed  $(date '+%F %T')"; exit 1; }
+echo "=== done  $(date '+%F %T')"
