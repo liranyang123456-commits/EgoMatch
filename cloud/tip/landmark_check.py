@@ -57,6 +57,7 @@ def main():
     ap.add_argument("--per-query", type=int, default=60)
     ap.add_argument("--max-rate", type=float, default=0.10)
     ap.add_argument("--margin", type=float, default=0.05)
+    ap.add_argument("--min-control", type=float, default=0.5)   # (ZCode) a control below this does not match its own query
     args = ap.parse_args()
     torch.set_num_threads(16)
     rng = random.Random(0)
@@ -105,6 +106,11 @@ def main():
             ctrl = meanmax["ctrl_0022"]
         elif q == "md1500_0015":
             ctrl = meanmax["ctrl_0015"]
+        if ctrl is not None and ctrl < args.min_control:
+            # (ZCode, 2026-12-12) on 2026-12-12 15:35 the control of yfcc_sacre_coeur matched its own query with 0.035 only, the
+            # margin rule then read "similarity >= -0.015" and excluded all 144 scenes.  Such a control is no control.
+            print(f"{q}: the positive control matches its own query with {ctrl:.3f} only: the margin rule is not applied here", flush=True)
+            ctrl = None
         top = sorted(names, key=lambda s: -meanmax[s])[:8]
         hits = [s for s in train if rate[s] >= args.max_rate or (ctrl is not None and meanmax[s] >= ctrl - args.margin)]
         exclude.update(hits)

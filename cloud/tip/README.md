@@ -1,9 +1,10 @@
 # Scene-disjoint retraining and RoMa v2 with EpiHDec-X
 
 `mdclean_prepare.sh` downloads the MegaDepth scenes of the glue-factory clean training list from the HF repack
-(`pick_scenes_write.py`), converts them with `tools/prep_megadepth_repack.py`, and removes scenes that
-`landmark_check.py` (DINOv2 retrieval) matches to a YFCC100M or MegaDepth-1500 landmark. Run the conversion with
-few parallel scenes: large scenes need tens of GB of RAM each.
+(`pick_scenes_write.py`), converts them with `tools/prep_megadepth_repack.py` under the RAM-aware scheduler
+`mdclean_repack_sched.sh` (large scenes need tens of GB each; `prep_megadepth_repack_zcode_fast.py` is a
+multi-process variant with identical output), and removes scenes that `landmark_check.py` (DINOv2 retrieval)
+matches to a YFCC100M or MegaDepth-1500 landmark. It writes `datasets_mdclean/READY` only if every step completed.
 
 `zzzzzz_train_a_mdclean.job` trains EpiHDec-X on that data with the recipe of the main model; the
 `zzzzzzzzz_mdc_*` jobs evaluate it.

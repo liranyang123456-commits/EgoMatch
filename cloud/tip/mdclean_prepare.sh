@@ -7,6 +7,8 @@ set -uo pipefail
 W=/data/egomatch_work; D=$W/datasets; X=$W/tip_extra
 TARS=$D/md_clean_tars; REP=$D/megadepth_clean_repack; DST=$D/megadepth_clean_train; ROOT=$W/datasets_mdclean
 mkdir -p "$TARS" "$REP" "$DST/indices" "$X/mdclean_prep"
+# (2026-12-12 13:58, ZCode) one copy at a time: a second copy would repack the same scenes beside the first (twice the RAM)
+exec 9> "$X/mdclean_prepare.lock"; flock -n 9 || { echo "another mdclean_prepare.sh is running: this copy exits  $(date '+%F %T')"; exit 0; }
 
 dl() {
     local s=$1 url="https://hf-mirror.com/datasets/yslan/3dscene_megadepth/resolve/main/$1.tar" t
@@ -39,7 +41,12 @@ egomatch_activate "$W"
 export EGOMATCH_WEIGHTS_DIR=$W/weights/dinov2_vitb14 OPENCV_IO_ENABLE_OPENEXR=1
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4
 echo "=== repack  $(date '+%F %T')"
-ls "$REP" | grep -E '^[0-9]{4}$' | xargs -P 16 -I{} bash -c 'prep {}'
+# (2026-12-12 13:58, ZCode) replaced: ls "$REP" | grep -E '^[0-9]{4}$' | xargs -P 16 -I{} bash -c 'prep {}'  --
+# 16 parallel scenes were 130 GB of RAM at 12:03 on 2026-12-12 and the container (125 GiB) was OOM-killed.  The tool keeps
+# every depth map of a scene in RAM (largest scene 8.3 GB).  mdclean_repack_sched.sh starts scenes largest first under a RAM
+# budget (REPACK_BUDGET_GB, default 64) with at most REPACK_PMAX (12) at a time, and exits 1 when a scene is left undone ->
+# no READY on incomplete data (the xargs line went on to the landmark check whatever had failed).
+bash "$X/mdclean_repack_sched.sh" || { echo "repack incomplete: READY is not written  $(date '+%F %T')"; exit 1; }
 echo "=== repacked $(ls "$DST"/indices/*.npz | wc -l) indices  $(date '+%F %T')"
 
 echo "=== landmark check  $(date '+%F %T')"
