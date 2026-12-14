@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 255_gpu1b_smoke (2026-12-10 00:50 (zcode)): lane gpu1b is the second worker of CUDA device 1 (queue/gpu1b_worker.sh, a copy of
+# 255_gpu1b_smoke (2026-12-10 00:50): lane gpu1b is the second worker of CUDA device 1 (queue/gpu1b_worker.sh, a copy of
 # gpu1_worker.sh).  This checks that a job of that lane really lands on device 1 and that run_bench runs there: three
 # ScanNet pairs at rolls 0 and 60 with the final model.  Its output is deleted at the end.  About two minutes.
 set -uo pipefail

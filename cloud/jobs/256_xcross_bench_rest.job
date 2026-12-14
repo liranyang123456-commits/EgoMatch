@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 2026-12-10 01:45 (zcode): split in four so that the follow-ups of jobs 250 / 251 run in parallel on both cards (job 201 took 5.7 h
+# 2026-12-10 01:45: split in four so that the follow-ups of jobs 250 / 251 run in parallel on both cards (job 201 took 5.7 h
 # for all six benchmarks): this file takes ScanNet and HPatches.  Lane gpu2 (the dispatcher moves it there when 251 has finished).
 # 256_xcross_bench_rest: the main-table arms of the cross-read-out model of jobs 250 / 251 (runs/s3x_cross_512x640) on the
 # pairs of the main table (job 201's selection: every 6th MegaDepth / ScanNet pair, 3 pairs a scene on the endoscopy

@@ -1,10 +1,10 @@
 """Fine-tune EfficientLoFTR with roll augmentation -- the control the paper lacks: does a matcher that has LEARNT a rolled
-second image still need a de-roll?  (zcode, 2026-12-11; training tool, it changes no benchmark code path)
+second image still need a de-roll?
 
-    python tools/zcode_finetune_eloftr.py --data megadepth --root <megadepth_train> --index <megadepth_train>/indices \\
+    python tools/finetune_eloftr.py --data megadepth --root <megadepth_train> --index <megadepth_train>/indices \\
         --ckpt <weights>/eloftr/eloftr_outdoor.ckpt --roll-prob 0.5 --steps 20000 --batch 8 --out <runs>/eloftr_rollft
-    python tools/zcode_finetune_eloftr.py ... --roll-prob 0 --out <runs>/eloftr_ft          # the control: fine-tuned without rolls
-    python tools/zcode_finetune_eloftr.py --selftest                                           # the roll against egomatch.bench.arms.roll_pair
+    python tools/finetune_eloftr.py ... --roll-prob 0 --out <runs>/eloftr_ft          # the control: fine-tuned without rolls
+    python tools/finetune_eloftr.py --selftest                                           # the roll against egomatch.bench.arms.roll_pair
 
 It runs the training step of the released code (src/loftr/utils/supervision.py, src/losses/loftr_loss.py, AdamW, cosine
 learning rate, mixed precision) without Lightning.  The only change sits between the data loader and the step: with
@@ -41,7 +41,7 @@ import torch
 import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = Path(os.environ.get("EGOMATCH_REPOS", "J:/ego_feature_matching/repos")) / "EfficientLoFTR"
+REPO = Path(os.environ.get("EGOMATCH_REPOS", "./workspace/repos")) / "EfficientLoFTR"
 for _p in (str(REPO), str(ROOT)):
     if _p not in sys.path:
         sys.path.insert(0, _p)

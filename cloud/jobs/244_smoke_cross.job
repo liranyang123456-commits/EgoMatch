@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 244_smoke_cross (2026-12-10 00:50 (zcode)): do the queued follow-ups of the cross study run with a cross-read-out checkpoint?
+# 244_smoke_cross (2026-12-10 00:50): do the queued follow-ups of the cross study run with a cross-read-out checkpoint?
 # Eight links of freiburg2_desk at rolls 0 and 60 with the newest complete checkpoint of job 247, four matchers, every arm,
 # then the chaining: the commands of jobs 241 / 242 / 243 at a smaller size.  The outputs are deleted at the end.
 # Lane gpu2, a few minutes.
@@ -13,7 +13,7 @@ src=""; for f in $(ls -1 "${EGOMATCH_RUNS}/s3x_cross_from_abl"/checkpoint_step*.
     age=$(( $(date +%s) - $(stat -c %Y "${f}") )); (( age > 90 )) && src="${f}"          # the newest one that is complete
 done
 [[ -n "${src}" ]] || { echo "no complete checkpoint of job 247"; exit 1; }
-ck="${EGOMATCH_RUNS}/_zcode_ckpt_smoke_cross.pt"; cp "${src}" "${ck}"
+ck="${EGOMATCH_RUNS}/_priv_ckpt_smoke_cross.pt"; cp "${src}" "${ck}"
 echo "=== checkpoint ${src}  $(date '+%F %T')"
 out="${EGOMATCH_RESULTS}/bench/_smoke_crossfromabl_tum"; js="${EGOMATCH_RESULTS}/_smoke_traj_crossfromabl.json"
 rm -rf "${out}" "${js}"

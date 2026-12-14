@@ -1,13 +1,13 @@
-"""Checks of the smoke runs of the new benchmark code (zcode, 2026-12-11; audit tool, it changes no result).
+"""Checks of the smoke runs of the new benchmark code.
 
-    python tools/zcode_check_v2.py sel <smoke run dir> <reference run dir> --methods sp_lg sift --arms raw deroll_sift deroll_model
-    python tools/zcode_check_v2.py search <smoke search dir> <reference run dir> --method sp_lg
-    python tools/zcode_check_v2.py traj <report json of tools/traj_bench.py> --min-links 20
+    python tools/check_v2.py sel <smoke run dir> <reference run dir> --methods sp_lg sift --arms raw deroll_sift deroll_model
+    python tools/check_v2.py search <smoke search dir> <reference run dir> --method sp_lg
+    python tools/check_v2.py traj <report json of tools/traj_bench.py> --min-links 20
 
 sel      the run of tools/run_bench.py with the selection arms (--prior2) must reproduce the reference run's records of the
          other matchers (RoMa excepted: it is seeded since the patch) field by field; timing fields are ignored.  It also
          prints how often each selection arm picked which component.
-search   the ``exact`` candidate of tools/zcode_roll_search.py must equal the ``deroll_oracle`` arm of the reference run
+search   the ``exact`` candidate of tools/roll_search.py must equal the ``deroll_oracle`` arm of the reference run
          (inliers, rotation, translation and pose error) -- the search de-rolls and matches exactly as run_bench does.
 traj     a trajectory report must hold the arms raw / exact / search and at least ``--min-links`` links.
 The exit status is 1 when a check fails.

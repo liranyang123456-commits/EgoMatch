@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 2026-12-10 01:45 (zcode): split in two for the parallel follow-ups on both cards: this file keeps the MegaDepth and ScanNet extreme rolls,
+# 2026-12-10 01:45: split in two for the parallel follow-ups on both cards: this file keeps the MegaDepth and ScanNet extreme rolls,
 # job 267 TUM and the endoscopy simulation.  Lane aux (the dispatcher moves it there when 251 has finished); the release of 254 is gone.
 # 253_xcross_extremes: the extreme-roll benchmark of jobs 202 + 206 with the cross-read-out model of jobs 250 / 251
 # (runs/s3x_cross_512x640): SP+LG, ELoFTR and RoMa plain, behind the model's own de-roll and behind the exact roll
@@ -15,7 +15,7 @@ RUN=s3x_cross_512x640
 TAG=cross
 CKPT="${EGOMATCH_RUNS}/${RUN}/checkpoint_step0040000.pt"
 egomatch_wait_file "${CKPT}" 604800 || { echo "the final checkpoint of ${RUN} did not appear within a week: not started"; exit 1; }
-ck="${EGOMATCH_RUNS}/_zcode_ckpt_${TAG}_extremes.pt"          # a private name: no other job deletes it
+ck="${EGOMATCH_RUNS}/_priv_ckpt_${TAG}_extremes.pt"          # a private name: no other job deletes it
 cp "${CKPT}" "${ck}"
 echo "=== extreme rolls with ${CKPT}  $(date '+%F %T')"
 A="raw deroll_model deroll_oracle"

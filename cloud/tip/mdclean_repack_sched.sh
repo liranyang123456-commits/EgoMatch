@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# (ZCode, 2026-12-12 14:05, version 2) Size-aware scheduler for the repack step of mdclean_prepare.sh (called from there).
+# Size-aware scheduler for the repack step of mdclean_prepare.sh (called from there).
 # The tool keeps every depth map of a scene TWICE in RAM (the list ``depths`` and the array ``stack``): measured on
 # 2026-12-12 13:59 a scene takes 2.2-2.5 x the bytes of its depth maps (0007: 19.4 GB), so 16 parallel scenes were
 # 130 GB at 12:03 and the container (125 GiB) was OOM-killed.  A scene is started only when
@@ -8,7 +8,7 @@
 # and at most REPACK_PMAX (14) run at a time (the pair mining of one scene is one core).  Order: REPACK_ORDER = small
 # (smallest scene first) or big.  When the anonymous memory passes REPACK_GUARD_GB (100) the newest scene is stopped and
 # tried again at the end.  Exit code 1 when a scene is left undone or an index does not load -> no READY then.
-# Estimates: tip_extra/mdclean_mem_est_zcode.json (bytes of the depth maps of a scene).
+# Estimates: tip_extra/mdclean_mem_est.json (bytes of the depth maps of a scene).
 # Tool: REPACK_TOOL (default tools/prep_megadepth_repack.py, the original).
 set -o pipefail
 W=/data/egomatch_work; D=$W/datasets; X=$W/tip_extra
@@ -35,7 +35,7 @@ import glob, json, os
 from PIL import Image
 X = "/data/egomatch_work/tip_extra"; REP = "/data/egomatch_work/datasets/megadepth_clean_repack"
 IDX = "/data/egomatch_work/datasets/megadepth_clean_train/indices"
-e = json.load(open(X + "/mdclean_mem_est_zcode.json"))
+e = json.load(open(X + "/mdclean_mem_est.json"))
 rows = []
 for s in sorted(os.listdir(REP)):
     if not s.isdigit() or os.path.isfile(f"{IDX}/{s}.npz") or os.path.isfile(f"{IDX}/excluded_{s}.npz.off"):
@@ -49,7 +49,7 @@ for s in sorted(os.listdir(REP)):
                 with Image.open(f) as im:
                     px += im.size[0] * im.size[1]
         e[s] = {"images": n, "px": px, "gb": round(px * 4 / 1e9, 3), "done": False}
-        json.dump(e, open(X + "/mdclean_mem_est_zcode.json", "w"), indent=0, sort_keys=True)
+        json.dump(e, open(X + "/mdclean_mem_est.json", "w"), indent=0, sort_keys=True)
     rows.append((int(round(e[s]["gb"] * 1000)), s))
 rows.sort(reverse=os.environ.get("REPACK_ORDER", "big") != "small")
 for mb, s in rows:

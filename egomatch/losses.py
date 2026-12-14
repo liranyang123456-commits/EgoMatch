@@ -25,10 +25,8 @@ def masked_mean(values: torch.Tensor, valid: torch.Tensor) -> torch.Tensor:
 
 
 def pair_mean(values: torch.Tensor, valid: torch.Tensor) -> torch.Tensor:
-    """Mean per sample over its valid entries, then over the samples that have one: every pair counts once, whatever the
-    number of its valid cells.  (A mean over all valid cells let the simulation pairs -- a static camera, nearly the whole
-    canvas valid -- carry about four fifths of the coarse loss; the coarse matcher learned them alone and got worse than
-    at its init on MegaDepth and TUM, 2026-12-05.)  Invalid entries are ignored even when they are NaN or infinite."""
+    """Mean per sample over its valid entries, then over samples with at least one valid entry so that sparse SfM pairs
+    and dense frames receive equal per-pair weight. Invalid entries are ignored even when NaN or infinite."""
     axes = tuple(range(1, values.dim()))
     valid = (valid > 0.5).to(values.dtype)
     count = valid.sum(dim=axes)
@@ -66,10 +64,7 @@ def make_targets(batch: dict, coarse_stride: int = 16, fine_stride: int = 8) -> 
     covisible = G.covisibility(points_b, uv_b, depth1n, check_depth=has_depth1[:, None, None])
     inside_a = valid_depth0 & (batch["valid0"] > 0.5)
     identity_flow = batch["flow_id0"].float() if "flow_id0" in batch else torch.zeros_like(ego_flow)   # same pixel of the original image in B
-    # Per SAMPLE: a batch mixes sources with their own flow and depth-only sources, whose ``flow_obs0`` is a zero placeholder.
-    # (Before 2026-12-06 this was decided for the whole batch -- ``if has_flow.any()`` -- and the depth-only samples got the
-    # placeholder: their coarse target was their own cell, the first run's matcher was taught "the target is where the
-    # query is" on MegaDepth and TUM, and the teacher forcing fed identity correspondences to the solvers.)
+    # Select observed flow per sample: non-rigid sources carry explicit observed flow, whereas depth-only sources use rigid ego_flow.
     observed_gt = torch.where(has_flow[:, None, None, None], batch["flow_obs0"].float(), ego_flow)   # (B, 1, 1, 1) against (B, 2, H, W)
     valid_observed = inside_a & covisible
     static = batch["static0"] > 0.5
@@ -106,16 +101,11 @@ def make_targets(batch: dict, coarse_stride: int = 16, fine_stride: int = 8) -> 
 def _coarse_matching_loss(similarity: torch.Tensor, target: torch.Tensor, pts_b: torch.Tensor,
                           valid: torch.Tensor, stride: int, reduction: str = "pair", min_motion_cells: float = 0.0,
                           anchor: torch.Tensor | None = None, columns: str = "all") -> torch.Tensor:
-    """Dual-softmax confidence must concentrate on the true cell of B, with a Gaussian tolerance of ~one cell.
-    ``reduction``: ``pair`` = every pair counts once (see ``pair_mean``), ``cell`` = a mean over all valid cells.
-    ``min_motion_cells`` > 0 leaves cells whose true target lies closer than that to the query's own cell out of the
-    loss: "the target is where the query is" is otherwise free to learn from the position the tokens carry, and every
-    coarse matcher of the pilots p0-p10 stopped there (2026-12-05).  ``anchor`` (the cell grid, as ``pts_b``) adds a second
-    reference: under the camera view augmentation it is ``identity_cells``, the pixel of B that shows the same point of the
-    original image as the query, and a cell whose target lies close to it did not move, whatever the shift of the views.
-    Both references are needed: against the own cell alone the loss rewarded "the pixel the query had before the shift"
-    (pilots p11-p15: a quick gain, then a slow loss), against the same pixel alone it rewarded "the query's own cell"
-    whenever the shift of the views cancelled the motion (pilot p16: 0.29 -> 0.03 within 100 passes)."""
+    """Dual-softmax coarse matching loss with Gaussian target smoothing (sigma = 0.8 * stride).
+    ``reduction``: ``pair`` averages per image pair (see ``pair_mean``); ``cell`` averages over all valid cells.
+    ``min_motion_cells`` > 0 excludes cells whose true displacement is below ``min_motion_cells * stride`` (both in
+    canvas coordinates and relative to ``anchor``, the pre-augmentation identity pixel) to prevent trivial stationary-cell
+    shortcuts under view-scale/shift augmentation."""
     if min_motion_cells > 0.0:
         moved = torch.linalg.vector_norm(target - pts_b, dim=-1) >= min_motion_cells * stride
         if anchor is not None:

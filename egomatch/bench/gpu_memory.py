@@ -1,26 +1,12 @@
-"""Room on a shared GPU (zcode, 2026-12-11).  The queue starts a job whenever a lane is free, so on the one-GPU host the
-evaluation jobs (7.6-14.8 GB each, measured 2026-12-11) fill the card.  Three things went wrong in one afternoon, and
-this module is the answer to each:
+"""Shared-GPU VRAM admission control and transient allocation guard for multi-worker benchmark queues.
 
-* A matcher that needs a transient 1-2 GB (roma, ufm) ran out of memory whenever another job peaked at the same moment,
-  and run_bench.py kept such records as done (72 error records in one run).
-      -> guarded(fn, transient): wait for the transient allocations, run, wait and run again on "out of memory".
-* The card was overfilled (81 GB, 0.8 GB free, GPU at 0 %): ten jobs fit in the table but not on the card.
-      -> a loaded job registers its need in a ledger until it exits; a new job is admitted only when the card can give
-         its need and a margin besides what the loaded jobs reserve (a job takes a third of its steady state when the
-         models are loaded and grows with the first matches at full size -- free memory at load time says nothing).
-* Jobs that had their models already waited behind the claim of a heavy job (a YFCC run), nobody ran, nothing was
-  freed (15:02-15:09: GPU at 0 %).
-      -> only jobs waiting to LOAD stand behind claims; a transient wait looks at the free memory alone.
+Coordinates concurrent evaluation jobs on a single GPU via a per-process VRAM reservation ledger:
+    wait_for_gpu_memory(need)    wait until available VRAM covers need + safety margin while holding a load lock
+    load_with_room(loader, need) acquire capacity, invoke model loader, and record steady-state reservation in ledger
+    ensure_room(transient)       check free VRAM for transient peak allocations prior to forward passes
+    guarded(fn, transient)       run fn under ensure_room with automatic OOM backoff and retry
 
-    wait_for_gpu_memory(need)   before the models are loaded: wait until the card can give need + margin, hold a lock
-    load_with_room(loader, need) the same, and register the need in the ledger once loaded
-    ensure_room(transient)      before a matcher call: return at once when the transient allocations fit, else wait
-    guarded(fn, transient)      ensure_room + run fn + wait and try again when it ran out of memory all the same
-
-Jobs that wait longer than ``claim_after_s`` seconds before loading file a claim (first come, first served): the heavy
-job is not starved by light ones taking the room as it frees.  Claims live in CLAIM_DIR, the ledger in LEDGER_DIR; an
-entry whose process is gone is void."""
+Jobs waiting longer than ``claim_after_s`` register FIFO claims in CLAIM_DIR so large models are not starved by smaller jobs."""
 from __future__ import annotations
 
 import atexit

@@ -1,8 +1,7 @@
-"""Strip the records that got no result from stopped runs and put the runs back in their lane.  (zcode, 2026-12-11: a card
-that is full for a moment made the matchers run out of memory, and run_bench.py kept such records as done -- 72 in one run)
+"""Strip the records that got no result from stopped runs and put the runs back in their lane.
 
-    python tools/zcode_fix_run.py --all [--dry]                  # every run under <results> whose job is in a lane
-    python tools/zcode_fix_run.py <run> [<run> ...] [--job NAME] [--requeue] [--restart] [--dry]
+    python tools/fix_run.py --all [--dry]                  # every run under <results> whose job is in a lane
+    python tools/fix_run.py <run> [<run> ...] [--job NAME] [--requeue] [--restart] [--dry]
 
 <run> is a folder holding records.jsonl (or search.jsonl), relative to --results: bench/stmis_main,
 decoupler/s3x_cross_from_abl/tum.  A record without a result has "error", "skipped", or a dec_failed caused by a lack of
@@ -16,7 +15,7 @@ removed -- a resumed run computes exactly those again.
 --restart:   stops the processes of the run first (TERM, KILL after 20 s), waits for the lane to write the status, strips,
              requeues.  A job is never touched while it runs otherwise.  The lane takes its next pending job the moment
              the job ended -- before the status is renamed -- so the restarted job runs after that one unless the other
-             pending job files step aside for a moment (cloud/zcode_restart_job.sh does that).
+             pending job files step aside for a moment (cloud/restart_job.sh does that).
 --force:     with --restart: stop and requeue the run even when there is nothing to strip.
 --dry:       report only.
 """

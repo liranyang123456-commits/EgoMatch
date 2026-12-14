@@ -1,7 +1,6 @@
 """Does the Bonn RGB-D Dynamic dataset read correctly -- calibration, depth scale, pose convention?
-(zcode, 2026-12-11; run once after the download, before any benchmark run on the data)
 
-    python tools/zcode_check_bonn.py --root <datasets>/bonn/rgbd_bonn_dataset [--sequences balloon crowd] [--json out.json]
+    python tools/check_bonn.py --root <datasets>/bonn/rgbd_bonn_dataset [--sequences balloon crowd] [--json out.json]
 
 1. lists the sequence folders: frames with an image, a depth map and a ground-truth pose; image size; raw depth range; files.
 2. depth scale: for the candidates 1000 / 5000 / 10000 the fraction of pixels of image 0 whose projection by the ground-truth

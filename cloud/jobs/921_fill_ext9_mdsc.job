@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 921_fill_ext9_mdsc (2026-12-10 01:45 (zcode)): the extreme rolls with the FINAL model for the six matchers of the bench that the extreme
+# 921_fill_ext9_mdsc (2026-12-10 01:45): the extreme rolls with the FINAL model for the six matchers of the bench that the extreme
 # runs of jobs 202 / 206 left out (SIFT, ALIKED+LightGlue, DISK+LightGlue, UFM, XFeat, XFeat*), on the pairs of those runs:
 # rolls 30 / 90 / 135 / 180, plain / own de-roll / exact roll (upper bound) -> results/bench/ext9_<bench>.  A filler behind
 # the follow-ups of job 247; it completes the roll sweep of the final model for every matcher of the bench.  30-50 min.
@@ -17,7 +17,7 @@ egomatch_activate "${EGOMATCH_WORKSPACE}"
 export EGOMATCH_REPOS="${EGOMATCH_REPOS:-${EGOMATCH_WORKSPACE}/repos}" OMP_NUM_THREADS=2
 CKPT="${EGOMATCH_RUNS}/s3_indoor_512x640/checkpoint_step0040000.pt"
 D="${EGOMATCH_DATA}"; B="${EGOMATCH_RESULTS}/bench"
-ck="${EGOMATCH_RUNS}/_zcode_ckpt_921_ext9.pt"     # a private name: no other job deletes it
+ck="${EGOMATCH_RUNS}/_priv_ckpt_921_ext9.pt"     # a private name: no other job deletes it
 cp "${CKPT}" "${ck}" || { echo "the checkpoint of the final model is missing"; exit 1; }
 M="sift aliked_lg disk_lg ufm xfeat xfeat_star"; A="raw deroll_model deroll_oracle"
 failed=0

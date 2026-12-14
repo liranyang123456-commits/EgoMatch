@@ -1,10 +1,10 @@
-"""Run a training under the card's memory ledger (zcode, 2026-12-11).  The benchmark jobs reserve their need in
+"""Run a training under the card's memory ledger.  The benchmark jobs reserve their need in
 ``/tmp/egomatch_vram_ledger`` and are admitted by it; a training that simply started would land on a full card.  This
 wrapper waits until the card can give ``--need-mib`` (the same admission as run_bench.py: first come, first served with
 the other waiting jobs), starts the command, reserves the need until the command ends, and publishes what the command's
 process tree holds on the card every 15 s -- so that the benchmark jobs see how much of the reservation is still to come.
 
-    python tools/zcode_with_reservation.py --need-mib 34000 --name train_seed1_A -- bash cloud/11_train_decoupler.sh /data/egomatch_work
+    python tools/with_reservation.py --need-mib 34000 --name train_seed1_A -- bash cloud/11_train_decoupler.sh /data/egomatch_work
 
 The exit status is the command's.  A TERM to the wrapper is passed on.
 

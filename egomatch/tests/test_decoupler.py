@@ -114,8 +114,8 @@ def test_plane_scene_ground_truth_is_consistent():
 
 def _model(device):
     weights = WEIGHTS
-    if weights is None and Path("J:/ego_feature_matching/weights/dinov2_vits14").is_dir():
-        weights = "J:/ego_feature_matching/weights/dinov2_vits14"
+    if weights is None and Path("./workspace/weights/dinov2_vits14").is_dir():
+        weights = "./workspace/weights/dinov2_vits14"
     return EpiHDec("dinov2_s", pretrained=weights is not None, unfreeze_dino_blocks=2, weights_dir=weights).to(device)
 
 

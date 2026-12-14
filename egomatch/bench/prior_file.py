@@ -8,7 +8,7 @@ turns them into the dict of ``EpiHDecRunner.run``: the in-plane roll, the rigid 
 and pose of the model; its own intrinsics, else those of the benchmark, which EpiHDec gets), the ``EgoPrior`` of the
 attention-bias arms (an isotropic tolerance of ``sigma_px``, the fundamental matrix of the pose, a gate from the fraction
 of confident depth) and the decoupler metrics.  Pixels below dust3r's demo threshold (``DEMO_CONF``, 3 for MASt3R and
-DUNE-MASt3R) are left out of the flow mask; VGGT's depth confidence gets no mask: 59\% of the pixels of a ScanNet pair
+DUNE-MASt3R) are left out of the flow mask; VGGT's depth confidence gets no mask: 59% of the pixels of a ScanNet pair
 sit at its floor (1.0), so it separates nothing.  So de-roll, image warp and attention bias run with the prior of a
 geometry foundation model (MASt3R, DUNE-MASt3R, VGGT) on the pairs EpiHDec's prior is evaluated on:
 

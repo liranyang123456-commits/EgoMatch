@@ -1,7 +1,6 @@
-"""Is the ground truth of this C3VD copy consistent with the frames?  (zcode, 2026-12-11; SIFT is too weak on this tissue
-to tell: on 2026-12-11 its rotation was 3-10 deg off the ground truth with every reading alike)
+"""Is the ground truth of this C3VD copy consistent with the frames?
 
-    python tools/zcode_check_c3vd_dense.py --root <datasets>/c3vd [--sequences c1_cecum_t1_v4 ...] [--gaps 30 60]
+    python tools/check_c3vd_dense.py --root <datasets>/c3vd [--sequences c1_cecum_t1_v4 ...] [--gaps 30 60]
                                           [--pairs 6] [--min-baseline 3] [--matchers eloftr sp_lg] [--device cpu]
                                           [--threads 4] [--json out.json]
 
@@ -32,8 +31,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 from egomatch.bench import metrics as M  # noqa: E402
 from egomatch.bench import pairs as P  # noqa: E402
 from egomatch.bench.matchers import Matchers  # noqa: E402
-from zcode_check_c3vd import APPLIED, cheirality  # noqa: E402
-from zcode_check_stereomis import sampson_px  # noqa: E402
+from check_c3vd import APPLIED, cheirality  # noqa: E402
+from check_stereomis import sampson_px  # noqa: E402
 
 SAME_T, SAME_R = 0.01, 0.01                                     # mm, degrees: the two poses are the same
 

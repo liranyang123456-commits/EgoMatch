@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 912_fill_traj180_a (2026-12-10 01:45 (zcode)): the trajectory benchmark of job 206b at another roll -- the final model
+# 912_fill_traj180_a (2026-12-10 01:45): the trajectory benchmark of job 206b at another roll -- the final model
 # (runs/s3_indoor_512x640/checkpoint_step0040000.pt), roll 180, freiburg2_desk (stride 5); SP+LG and ELoFTR; plain,
 # own de-roll, exact roll (upper bound); poses dumped and chained with tools/traj_bench.py -> results/bench/trajs_r180_<sequence>
 # and results/report_trajs_r180_<sequence>.json.  A filler: it runs in lane gpu3, the second side slot of the
@@ -18,7 +18,7 @@ egomatch_activate "${EGOMATCH_WORKSPACE}"
 export EGOMATCH_REPOS="${EGOMATCH_REPOS:-${EGOMATCH_WORKSPACE}/repos}" OMP_NUM_THREADS=2 EGOMATCH_DUMP_POSES=1
 CKPT="${EGOMATCH_RUNS}/s3_indoor_512x640/checkpoint_step0040000.pt"
 ROLL=180
-ck="${EGOMATCH_RUNS}/_zcode_ckpt_final_traj${ROLL}_a.pt"     # a private name: no other job deletes it
+ck="${EGOMATCH_RUNS}/_priv_ckpt_final_traj${ROLL}_a.pt"     # a private name: no other job deletes it
 cp "${CKPT}" "${ck}" || { echo "the checkpoint of the final model is missing"; exit 1; }
 echo "=== trajectories with the final model at roll ${ROLL}  $(date '+%F %T')"
 failed=0

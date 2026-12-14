@@ -1,7 +1,7 @@
 """Does the YFCC100M benchmark read correctly -- the standard pairs against the scene's own model, pose convention,
-intrinsics, depth maps?  (zcode, 2026-12-11; run once on every copy of the data, before any benchmark run on it)
+intrinsics, depth maps?
 
-    python tools/zcode_check_yfcc.py --root <datasets>/imc_pt [--scenes buckingham_palace ...] [--pairs-file list]
+    python tools/check_yfcc.py --root <datasets>/imc_pt [--scenes buckingham_palace ...] [--pairs-file list]
                                      [--pairs 40] [--size H W] [--device cuda] [--json out.json]
 
 1. per scene: the COLMAP model (camera models and sizes), the images on disk, the depth maps, and how many of the standard

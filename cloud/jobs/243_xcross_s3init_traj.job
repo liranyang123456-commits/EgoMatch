@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 2026-12-10 01:45 (zcode): split in two for the parallel follow-ups (job 206b took 5.1 h for four sequences and two rolls): this file
+# 2026-12-10 01:45: split in two for the parallel follow-ups (job 206b took 5.1 h for four sequences and two rolls): this file
 # keeps freiburg2_desk, job 259 the three walking sequences.  The release of 245 is gone: 245 needs no checkpoint of the
 # cross study and runs in lane gpu2 since 2026-12-10 00:50.
 # 243_xcross_s3init_traj: the trajectory benchmark of job 206b with the cross-read-out model of job 247
@@ -17,7 +17,7 @@ RUN=s3x_cross_from_abl
 TAG=crossfromabl
 CKPT="${EGOMATCH_RUNS}/${RUN}/checkpoint_step0040000.pt"
 egomatch_wait_file "${CKPT}" 604800 || { echo "the final checkpoint of ${RUN} did not appear within a week: not started"; exit 1; }
-ck="${EGOMATCH_RUNS}/_zcode_ckpt_${TAG}_traj.pt"              # a private name: no other job deletes it
+ck="${EGOMATCH_RUNS}/_priv_ckpt_${TAG}_traj.pt"              # a private name: no other job deletes it
 cp "${CKPT}" "${ck}"
 echo "=== trajectories with ${CKPT}  $(date '+%F %T')"
 failed=0

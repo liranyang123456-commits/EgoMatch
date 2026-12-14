@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 262_main2x_7s_hp (2026-12-10 00:50 (zcode)): job 245's check with more pairs on the last two benchmarks of the main table --
+# 262_main2x_7s_hp (2026-12-10 00:50): job 245's check with more pairs on the last two benchmarks of the main table --
 # 7-Scenes with 60 pairs a scene (420; the table uses 30 = 210) and HPatches with every 4th pair (145; the table uses every
 # 8th = 73), rolls 0 and 60, SIFT, SP+LG, ELoFTR and RoMa: plain, SIFT bootstrap, exact roll (upper bound) and the model
 # arms (homography-only pairs have no attention-bias arm), with the FINAL model -> results/bench/final2_7scenes,
@@ -18,7 +18,7 @@ egomatch_activate "${EGOMATCH_WORKSPACE}"
 export EGOMATCH_REPOS="${EGOMATCH_REPOS:-${EGOMATCH_WORKSPACE}/repos}" OMP_NUM_THREADS=2
 CKPT="${EGOMATCH_RUNS}/s3_indoor_512x640/checkpoint_step0040000.pt"
 D="${EGOMATCH_DATA}"; B="${EGOMATCH_RESULTS}/bench"
-ck="${EGOMATCH_RUNS}/_zcode_ckpt_262_main2x.pt"     # a private name: no other job deletes it
+ck="${EGOMATCH_RUNS}/_priv_ckpt_262_main2x.pt"     # a private name: no other job deletes it
 cp "${CKPT}" "${ck}" || { echo "the checkpoint of the final model is missing"; exit 1; }
 METHODS="sift sp_lg eloftr roma"
 ARMS="deroll_model warp_model bias_model"

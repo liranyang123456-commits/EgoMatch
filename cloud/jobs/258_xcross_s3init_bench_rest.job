@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 2026-12-10 01:45 (zcode): split for the parallel follow-ups (job 201 took 5.7 h for all six benchmarks): job 241 keeps MegaDepth, job 269 ScanNet, this file takes the other four benchmarks.  Lane gpu after 241 (the dispatcher
+# 2026-12-10 01:45: split for the parallel follow-ups (job 201 took 5.7 h for all six benchmarks): job 241 keeps MegaDepth, job 269 ScanNet, this file takes the other four benchmarks.  Lane gpu after 241 (the dispatcher
 # moves it there when 247 has finished); the release of 242 is gone.
 # 258_xcross_s3init_bench_rest: the main-table arms of the cross-read-out model of job 247 (runs/s3x_cross_from_abl) on the
 # pairs of the main table (job 201's selection: every 6th MegaDepth / ScanNet pair, 3 pairs a scene on the endoscopy

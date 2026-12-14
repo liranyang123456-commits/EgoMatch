@@ -1,7 +1,7 @@
 """Train EpiHDec, the matching-native ego-motion decoupler of EgoMatch.
 
 Local smoke test (TUM only, RTX 2080 Ti, FP32, a few minutes):
-    python train/train_decoupler.py --data tum:J:/ego_feature_matching/datasets/tum_rgbd/rgbd_dataset_freiburg1_desk \
+    python train/train_decoupler.py --data tum:./workspace/datasets/tum_rgbd/rgbd_dataset_freiburg1_desk \
         --height 256 --width 320 --batch 4 --steps 300 --val-every 150 --workers 4 --out runs/smoke_v2
 
 Cloud (A100 80 GB): ``cloud/11_train_decoupler.sh`` probes the largest batch with ``tools/find_max_batch.py`` and

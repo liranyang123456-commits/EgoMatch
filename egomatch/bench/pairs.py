@@ -284,7 +284,7 @@ BONN_T_ROS = np.array([[-1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 1.0, 0
 
 def bonn_pose_fix():
     """X of Bonn's ground truth: a file pose P (body -> written frame) becomes C = X P X^-1, so that inv(C_1) @ C_0 is the
-    motion from camera 0 to camera 1 (= T_m^-1 T_ROS P_1^-1 P_0 T_ROS T_m, the page's formula).  tools/zcode_check_bonn.py
+    motion from camera 0 to camera 1 (= T_m^-1 T_ROS P_1^-1 P_0 T_ROS T_m, the page's formula).  tools/check_bonn.py
     checks it on the data against the plain body poses."""
     U, _, Vt = np.linalg.svd(BONN_T_M[:3, :3])
     T_m = np.eye(4)
@@ -354,7 +354,7 @@ def _load_7scenes(job, size):
 # of 32 for the dense matchers.  HPatches uses 544x720 instead of 540x720 for that reason.
 # Bonn RGB-D Dynamic is read through bonn_pose_fix(): its file poses are Optitrack marker-body poses, which are no
 # camera poses under any constant axis convention (that is what tools/audit_data.py found); the dataset page's
-# transform turns them into camera poses (tools/zcode_check_bonn.py checks it on the data).
+# transform turns them into camera poses (tools/check_bonn.py checks it on the data).
 BENCHMARKS = {
     "hpatches": dict(size=(544, 720)),
     "megadepth1500": dict(size=(840, 840)),
@@ -370,7 +370,7 @@ BENCHMARKS = {
     "yfcc": dict(size=(840, 840)),         # PhotoTourism: four landmark scenes, the standard 1000 pairs each (IMC-2020 archives)
     "c3vd": dict(size=(480, 640)),         # colonoscopy simulation, camera poses only (no depth in this copy); virtual pinhole view
 }
-DEPTH_SCALE = {"tum": 5000.0, "bonn": 5000.0}        # 16-bit depth PNG -> metres (Bonn: tools/zcode_check_bonn.py checks it)
+DEPTH_SCALE = {"tum": 5000.0, "bonn": 5000.0}        # 16-bit depth PNG -> metres (Bonn: tools/check_bonn.py checks it)
 
 
 def _load_hpatches_star(job_size):
@@ -525,10 +525,10 @@ def _load_scared_star(job_size):
 # kinematics; there is no depth, so the benchmark reports the relative pose only (no matching accuracy).
 # ---------------------------------------------------------------------------
 STEREO_MIS_SCALE = 0.5      # the tracking frames are 640x512; the calibration file is written for 1280x1024
-STEREO_MIS_POSE = "wc"      # a file pose is the camera-to-world pose: X_1 = inv(P_1) P_0 X_0   (zcode_check_stereomis.py checks it)
+STEREO_MIS_POSE = "wc"      # a file pose is the camera-to-world pose: X_1 = inv(P_1) P_0 X_0   (check_stereomis.py checks it)
 STEREO_MIS_FIX = None       # or a constant 4x4 change of the camera axes X: T_0to1 = X inv(P_1) P_0 X^-1
 STEREO_MIS_SEQUENCES = ("P2_0", "P2_1", "P2_2")   # the tracking sequences whose ground truth moves at the rate of the images
-# (zcode_check_stereomis.py, 2026-12-11: P2_6's poses do not -- ratio 0.7 --, P1_1 / P3_1 / P3_2 barely move: 1.6 / 1.05 / 0.94 on few pairs)
+# (check_stereomis.py, 2026-12-11: P2_6's poses do not -- ratio 0.7 --, P1_1 / P3_1 / P3_2 barely move: 1.6 / 1.05 / 0.94 on few pairs)
 
 
 def stereomis_calibration(root, calib_root, seq, scale=STEREO_MIS_SCALE):
@@ -787,7 +787,7 @@ def _load_sintel_star(job_size):
 # The camera is the Scaramuzza omnidirectional model of the release (utils/exampleDataLoader.py): z(rho) is a falling
 # polynomial, the fisheye sees about 126 x 91 degrees inside its 1350x1080 frame.  A pose line is 16 comma-separated numbers whose reshape(4, 4) carries the translation in its LAST
 # row: points are row vectors there (X_cam = X_world M), so the camera-to-world matrix of the usual column convention is its
-# TRANSPOSE (tools/zcode_check_c3vd.py checks it on the data).  Every frame is undistorted into one virtual pinhole view.
+# TRANSPOSE (tools/check_c3vd.py checks it on the data).  Every frame is undistorted into one virtual pinhole view.
 # ---------------------------------------------------------------------------
 C3VD_INTRINSICS = dict(width=1350, height=1080, cx=678.544839263292, cy=542.975887548343, a0=769.243600037458,
                        a2=-0.000812770624150226, a3=6.25674244578925e-07, a4=-1.19662182144280e-09,
@@ -799,7 +799,7 @@ C3VD_POSE = "transpose"               # a file matrix maps world to camera for r
 # The seven sequences whose pose file is in step with its frames (results/supervision/audit/c3vd_sync_probe.py, 2026-12-11:
 # motion read off the frames against the pose step, Spearman +0.44 ... +0.89 at lag 0).  Left out: c1_transverse1_t4_v4 (-0.08)
 # and c2_cecum_t1_v4 (+0.31, best at lag +9) -- their poses do not belong to the frames that way.  The poses of this copy are
-# still too coarse for a pose comparison on every sequence (tools/zcode_check_c3vd_dense.py); the roll recovery, whose ground
+# still too coarse for a pose comparison on every sequence (tools/check_c3vd_dense.py); the roll recovery, whose ground
 # truth is the synthetic roll, is the clean reading.
 C3VD_SEQUENCES = ("c1_ascending_t4_v4", "c1_cecum_t1_v4", "c1_descending_t4_v4", "c1_sigmoid1_t4_v4", "c1_sigmoid2_t4_v4",
                   "c1_transverse1_t1_v4", "c2_transverse1_t1_v4")
@@ -891,7 +891,7 @@ def _load_c3vd_star(job_size):
 # <scene>/dense/sparse = the COLMAP model (PINHOLE cameras, world-to-camera poses),
 # <scene>/dense/stereo/depth_maps_clean_300_th_0.10 = the MVS depth maps (.h5).  The pairs are the standard list
 # (SuperGlue's yfcc_test_pairs_with_gt.txt: <root>/yfcc_test_pairs_with_gt.txt or <root>/../yfcc100m/); K and the poses
-# are the scene's own model, so they fit these images (tools/zcode_check_yfcc.py compares them with the list).  None of
+# are the scene's own model, so they fit these images (tools/check_yfcc.py compares them with the list).  None of
 # the four scenes is among the two scenes the decoupler's MegaDepth training pairs were made of.
 # ---------------------------------------------------------------------------
 YFCC_SCENES = ("buckingham_palace", "notre_dame_front_facade", "reichstag", "sacre_coeur")

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 2026-12-12 (TIP agent) PROPOSED: RoMa v2 + EpiHDec-X on the 29 HPatches pairs of the SOTA table (sel247_hp, step 20).
-# zzzzzzzzz_tip_romav2x took the roll estimates of HPatches from final4_hpatches / c247x_hp (step 8), which share only
+# 2026-12-12 PROPOSED: RoMa v2 + EpiHDec-X on the 29 HPatches pairs of the SOTA table (sel247_hp, step 20).
+# romav2x took the roll estimates of HPatches from final4_hpatches / c247x_hp (step 8), which share only
 # 15 pairs with the export; sel247_hp holds model-247 estimates for all 29 pairs at every roll.  About 5 min of GPU.
 #   -> results/bench/tip_romav2x_hp29 (method romav2, arm deroll_model)
 set -uo pipefail

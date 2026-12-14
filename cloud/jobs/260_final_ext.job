@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 260_final_ext (2026-12-10 00:50 (zcode)): what the roll evidence of the final model lacks.  Roll 30 on the pairs of its extreme-roll
+# 260_final_ext (2026-12-10 00:50): what the roll evidence of the final model lacks.  Roll 30 on the pairs of its extreme-roll
 # runs (jobs 202 + 206: MegaDepth-1500 every 20th pair, ScanNet-1500 every 10th, 10 pairs a stride on the four held-out TUM
 # sequences, 3 pairs a scene on the endoscopy simulation) -> results/bench/ext30_<bench>; and rolls 30 / 90 / 135 / 180 on the
 # two benchmarks that had no extreme run (7-Scenes, 10 pairs a scene; HPatches, every 8th pair) -> results/bench/extreme_7scenes
@@ -13,7 +13,7 @@ egomatch_activate "${EGOMATCH_WORKSPACE}"
 export EGOMATCH_REPOS="${EGOMATCH_REPOS:-${EGOMATCH_WORKSPACE}/repos}" OMP_NUM_THREADS=2
 CKPT="${EGOMATCH_RUNS}/s3_indoor_512x640/checkpoint_step0040000.pt"
 D="${EGOMATCH_DATA}"; B="${EGOMATCH_RESULTS}/bench"
-ck="${EGOMATCH_RUNS}/_zcode_ckpt_final_ext.pt"          # a private name: no other job deletes it
+ck="${EGOMATCH_RUNS}/_priv_ckpt_final_ext.pt"          # a private name: no other job deletes it
 cp "${CKPT}" "${ck}" || { echo "the checkpoint of the final model is missing"; exit 1; }
 M="sp_lg eloftr roma"; A="raw deroll_model deroll_oracle"
 failed=0

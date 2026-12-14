@@ -287,18 +287,9 @@ class RoPESelfBlock(nn.Module):
 class RoPECoarseMatcher(nn.Module):
     """Global cosine dual-softmax matching at 1/16 + one geometry query token.
 
-    ``readout`` says where the similarity is read off.  ``"cross"`` (the first design): tokens that went through blocks
-    of self- and inter-view attention.  ``"self"``: tokens of self-attention within each image only (as many layers as
-    half the blocks); in every design but ``"cross"`` the inter-view blocks and the geometry token follow the read-off
-    and only build the context.  ``"local"``: descriptors of a small convolution head -- no attention, no position, like
-    the coarse features of LoFTR.
-
-    Why ``"local"`` (2026-12-06, pilots p21 / p22, the first with the real MegaDepth / TUM targets): validation coarse
-    accuracy 0.558 after 500 updates against 0.25-0.29 for ``"cross"``.  The collapse of the attention designs in the
-    pilots p0-p14 (96-98 % of the row maxima at the query's own cell) was not the attention's doing: every one of them
-    trained with a batch-wide bug in ``make_targets`` that made the query's own cell the MegaDepth / TUM target -- which
-    an attention matcher can copy -- and my explanations of 2026-12-05 ("position carried by the DINOv2 tokens",
-    "rolled pairs", "loss interference") were wrong."""
+    ``readout`` controls where coarse descriptors are extracted: ``"cross"`` reads descriptors and the geometry token
+    directly from the final self- and cross-attended tokens; ``"self"`` reads descriptors after intra-view
+    self-attention only; and ``"local"`` extracts descriptors from a pre-attention convolutional head."""
 
     def __init__(self, in_channels: int = 256, dim: int = 256, layers: int = 4, heads: int = 8,
                  temperature: float = 0.1, roll_bins: int = 72, flow_mode: str = "soft", learn_scale: bool = False,

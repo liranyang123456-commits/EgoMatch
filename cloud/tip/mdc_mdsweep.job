@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 2026-12-12 (TIP agent): roll sweep of MegaDepth-1500 (step 10, the 150 pairs of c247x_md_*) with the scene-disjoint
+# 2026-12-12: roll sweep of MegaDepth-1500 (step 10, the 150 pairs of c247x_md_*) with the scene-disjoint
 # copy of model 247: SP+LG, ELoFTR, RoMa; rolls 0 30 60 90 135 180 -- the pairs and arms of c247x_md_r0 / _a / _b, so
 # the rolled mean of the SOTA table can be recomputed with this checkpoint.  Evaluation only.
 set -uo pipefail

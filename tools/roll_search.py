@@ -1,11 +1,10 @@
-"""Test-time rotation search: a training-free alternative to a learned de-roll (zcode, 2026-12-10; audit tool, it changes
-no file of the paper's pipeline).
+"""Test-time rotation search: a training-free alternative to a learned de-roll.
 
-    python tools/zcode_roll_search.py --bench scannet1500 --root <data>/scannet_1500 --step 10 --roma-variant indoor \\
+    python tools/roll_search.py --bench scannet1500 --root <data>/scannet_1500 --step 10 --roma-variant indoor \\
         --roll 60 --grid 30 --methods sp_lg eloftr roma --out <results>/bench/search_sn_r60
-    python tools/zcode_roll_search.py --bench hpatches --root <data>/hpatches/extracted --split all --step 8 --roll 60 90 \\
+    python tools/roll_search.py --bench hpatches --root <data>/hpatches/extracted --split all --step 8 --roll 60 90 \\
         --methods sp_lg eloftr roma --out <results>/bench/search_hp            (planar pairs: homography, corner error)
-    python tools/zcode_roll_search.py --bench tum --root <data>/tum_rgbd --sequences freiburg2_desk --strides 5 --per-stride 0 \\
+    python tools/roll_search.py --bench tum --root <data>/tum_rgbd --sequences freiburg2_desk --strides 5 --per-stride 0 \\
         --roll 60 --grid 30 --methods sp_lg eloftr --out <results>/bench/searchtraj_desk_r60
         followed by tools/traj_bench.py --records <out>/records.jsonl --root <data>/tum_rgbd   (trajectories of the search)
 

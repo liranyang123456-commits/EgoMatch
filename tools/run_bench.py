@@ -439,7 +439,7 @@ def main():
     print_table(summary["summary"], args.roll, methods + ([runner.label] if runner is not None else []), args.arms)
     print(f"\nwrote {records_path} ({len(ordered)} records) and {out / 'summary.json'}", flush=True)
     if sum(bad.values()):
-        print(f"INCOMPLETE: {sum(bad.values())} records have no result ({bad}) -- the table leaves them out; tools/zcode_fix_run.py "
+        print(f"INCOMPLETE: {sum(bad.values())} records have no result ({bad}) -- the table leaves them out; tools/fix_run.py "
               f"<this run> --requeue strips them and puts the run back in its lane", flush=True)
 
 

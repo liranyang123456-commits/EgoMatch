@@ -1,9 +1,9 @@
 """Merged benchmark runs for the paper's tables: a base run whose records of some matchers are replaced by those of repeat
 runs (the seeded RoMa), with the records of further runs added (a second model, other matchers).
 
-    python tools/zcode_merge_runs.py --out <bench>/final6_scannet1500 --base final4_scannet1500 \\
+    python tools/merge_runs.py --out <bench>/final6_scannet1500 --base final4_scannet1500 \\
         --replace rseed_247_scannet1500=roma                       (RoMa from the seeded repeat)
-    python tools/zcode_merge_runs.py --out <bench>/paper_roll_sn_a --base sel247_sn_a \\
+    python tools/merge_runs.py --out <bench>/paper_roll_sn_a --base sel247_sn_a \\
         --replace rs2_db_anchor_sn_a=roma --add-methods db_anchor_sn_a=sp_lg,eloftr --add-methods rs2_db_anchor_sn_a=roma
 
 --base and every --replace / --add-methods run are folders under --bench (or absolute paths).

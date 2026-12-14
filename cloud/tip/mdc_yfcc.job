@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 2026-12-12 (TIP agent): YFCC100M, all four test scenes, rolls 0 and 60, with the scene-disjoint copy of model 247:
+# 2026-12-12: YFCC100M, all four test scenes, rolls 0 and 60, with the scene-disjoint copy of model 247:
 # SP+LG, ELoFTR, RoMa with the arms raw / deroll_model / deroll_oracle (as zzzzzz_yfcc_c247_<scene>).  Evaluation only.
 set -uo pipefail
 cd "${EGOMATCH_DIR}"

@@ -1,4 +1,4 @@
-# (ZCode, 2026-12-12) COPY of tools/prep_megadepth_repack.py: the loop of mine_pairs is written in blocks and, with
+# COPY of tools/prep_megadepth_repack.py: the loop of mine_pairs is written in blocks and, with
 # REPACK_JOBS > 1, in forked workers (same arithmetic per point; compared bit for bit with the original on finished
 # scenes: tip_extra/repack_fast_test.log).
 """Turn the repackaged MegaDepth (HF ``yslan/3dscene_megadepth``: ``<scene>/<sub>/<base>.jpg.jpg`` + ``.jpg.exr`` depth +
@@ -102,7 +102,7 @@ def mine_pairs(depths, K, w2c, keep, grid, depth_tol, min_overlap, max_per_image
     shapes = [depths[k].shape for k in keep]
     cov = np.zeros((n, n))
     rows = np.arange(n)[:, None]
-    # (ZCode, 2026-12-12) the rows of cov are independent: _cov_rows computes them with the arithmetic of the original
+    # the rows of cov are independent: _cov_rows computes them with the arithmetic of the original
     # loop, the target images j in blocks; with REPACK_JOBS > 1 forked workers share the read-only arrays (no second copy).
     global _SHARED
     jobs = max(1, min(n, int(os.environ.get("REPACK_JOBS", "1"))))

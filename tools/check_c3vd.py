@@ -1,7 +1,6 @@
 """Does the C3VD benchmark read correctly -- pose convention, virtual pinhole view, rate of the ground truth?
-(zcode, 2026-12-11; run once on every copy of the data, before any benchmark run on it)
 
-    python tools/zcode_check_c3vd.py --root <datasets>/c3vd [--sequences c1_cecum_t1_v4 ...] [--pairs 24]
+    python tools/check_c3vd.py --root <datasets>/c3vd [--sequences c1_cecum_t1_v4 ...] [--pairs 24]
                                      [--gaps 10 30] [--device cuda] [--json out.json]
 
 This copy holds rgb/NNNN.png (1350x1080) and pose.txt only.  Neither the release nor its example loader say in which
@@ -40,7 +39,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from egomatch.bench import metrics as M  # noqa: E402
 from egomatch.bench import pairs as P  # noqa: E402
 from egomatch.bench.matchers import Matchers  # noqa: E402
-from zcode_check_stereomis import axis_changes, sampson_px, turn_deg  # noqa: E402
+from check_stereomis import axis_changes, sampson_px, turn_deg  # noqa: E402
 
 APPLIED = "C = M^T: inv(C1) C0"
 

@@ -8,7 +8,7 @@
 # Usage:
 #   bash cloud/12_eval_and_probe.sh /data/egomatch_work runs/s1_epihdec_512x640/checkpoint_step00060000.pt
 #   bash cloud/12_eval_and_probe.sh /data/egomatch_work <ckpt> tum:/data/egomatch_work/datasets/tum_rgbd/rgbd_dataset_freiburg3_walking_halfsphere
-#   HEIGHT=256 WIDTH=320 BATCHES=2 bash cloud/12_eval_and_probe.sh J:/ego_feature_matching <ckpt> tum:J:/.../rgbd_dataset_freiburg1_desk
+#   HEIGHT=256 WIDTH=320 BATCHES=2 bash cloud/12_eval_and_probe.sh ./workspace <ckpt> tum:J:/.../rgbd_dataset_freiburg1_desk
 # Without data specs the held-out TUM sequence freiburg2_desk is used (never a training source of 11_train_decoupler.sh).
 set -euo pipefail
 

@@ -1,6 +1,6 @@
-"""Idle-GPU cost of the test-time rotation search against the learned de-roll (zcode, 2026-12-11; audit).
+"""Idle-GPU cost of the test-time rotation search against the learned de-roll.
 
-    python tools/zcode_search_latency.py <out json> <data root> [--pairs 20]
+    python tools/search_latency.py <out json> <data root> [--pairs 20]
 
 The protocol of job 230 (latency_idle_a100.json): 20 MegaDepth-1500 and 20 ScanNet-1500 pairs, roll 60, one warm-up pass, three
 timed passes, CUDA-synchronised.  Per candidate de-roll three parts are timed separately: the rotation of image B (with its depth

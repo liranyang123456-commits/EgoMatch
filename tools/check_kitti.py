@@ -1,7 +1,6 @@
 """Does the KITTI odometry benchmark read correctly -- calibration, pose convention, ground-truth rate?
-(zcode, 2026-12-11; run once on every copy of the data, before any benchmark run on it)
 
-    python tools/zcode_check_kitti.py --root <datasets>/kitti_odometry [--sequences 00 10] [--json out.json] [--device cpu]
+    python tools/check_kitti.py --root <datasets>/kitti_odometry [--sequences 00 10] [--json out.json] [--device cpu]
 
 KITTI odometry gives the poses of camera 0 of sequences 00-10 (3x4 rows, camera-to-world by the devkit's reading) and the
 projection P0 = K [I | 0].  Checked here against SIFT matches of the benchmark pairs (poselib relative pose):
@@ -29,7 +28,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from egomatch.bench import metrics as M  # noqa: E402
 from egomatch.bench import pairs as P  # noqa: E402
 from egomatch.bench.matchers import Matchers  # noqa: E402
-from zcode_check_stereomis import axis_changes, convention_verdict, sampson_px, turn_deg  # noqa: E402
+from check_stereomis import axis_changes, convention_verdict, sampson_px, turn_deg  # noqa: E402
 
 APPLIED = "T_wc: inv(P1) P0"
 OTHER = "T_cw: P1 inv(P0)"

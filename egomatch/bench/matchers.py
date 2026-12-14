@@ -21,15 +21,15 @@ import torch.nn.functional as F
 
 cv2.setNumThreads(1)
 
-REPO_ROOT = os.environ.get("EGOMATCH_REPOS", "J:/ego_feature_matching/repos")
-WEIGHT_ROOT = os.environ.get("EGOMATCH_WEIGHTS", "J:/ego_feature_matching/weights")
+REPO_ROOT = os.environ.get("EGOMATCH_REPOS", "./workspace/repos")
+WEIGHT_ROOT = os.environ.get("EGOMATCH_WEIGHTS", "./workspace/weights")
 for _repo in ("accelerated_features", "EfficientLoFTR", "RoMa", "UFM"):
     _p = os.path.join(REPO_ROOT, _repo)
     if os.path.isdir(_p) and _p not in sys.path:
         sys.path.insert(0, _p)
 
 SPARSE = ("sift", "xfeat", "xfeat_star", "sp_lg", "disk_lg", "aliked_lg")
-# Fine-tuned copies of EfficientLoFTR (tools/zcode_finetune_eloftr.py): the control "a matcher that has LEARNT a rolled second
+# Fine-tuned copies of EfficientLoFTR (tools/finetune_eloftr.py): the control "a matcher that has LEARNT a rolled second
 # image".  The path of the checkpoint is the environment variable named here, so that one code path evaluates every copy.
 ELOFTR_FINETUNED = {"eloftr_rollft": "EGOMATCH_ELOFTR_ROLLFT", "eloftr_ft": "EGOMATCH_ELOFTR_FT"}
 DENSE = ("eloftr", "ufm", "roma") + tuple(ELOFTR_FINETUNED)
@@ -136,7 +136,7 @@ class Matchers:
         """A fine-tuned copy of ELoFTR under its own name: the inference of ``eloftr`` with other weights."""
         path = os.environ.get(ELOFTR_FINETUNED[method], "")
         if not path or not os.path.isfile(path):
-            raise FileNotFoundError(f"{method}: set {ELOFTR_FINETUNED[method]} to the checkpoint of tools/zcode_finetune_eloftr.py")
+            raise FileNotFoundError(f"{method}: set {ELOFTR_FINETUNED[method]} to the checkpoint of tools/finetune_eloftr.py")
         from src.loftr import LoFTR, full_default_cfg
         m = LoFTR(config=deepcopy(full_default_cfg))
         sd = torch.load(path, map_location="cpu")

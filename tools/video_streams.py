@@ -62,7 +62,7 @@ def find_root(args, bench):
     names = {"egodeform": EGO_ROOTS, "hpatches": ("hpatches/extracted", "hpatches"), "tum": ("tum_rgbd", "tum"),
              "megadepth1500": ("megadepth_1500",), "scannet1500": ("scannet_1500",)}.get(bench, (bench,))
     bases = [args.data] if args.data else []
-    bases += ["J:/ego_feature_matching/datasets", "/data/egomatch_work/datasets"]
+    bases += ["./workspace/datasets", "/data/egomatch_work/datasets"]
     for base in bases:
         for n in names:
             if (Path(base) / n).is_dir():
@@ -308,7 +308,7 @@ def main():
     ap.add_argument("--ckpt", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--data", default=None, help="the datasets root (default: the local one, or /data/egomatch_work/datasets)")
-    ap.add_argument("--results", default="J:/ego_feature_matching/results/cloud_backup_2026-12-09_1328/extracted/results",
+    ap.add_argument("--results", default="results",
                     help="a bench results folder (results/bench/<run>/records.jsonl), for the choice of the pairs")
     ap.add_argument("--only", default=",".join(BENCHES))
     ap.add_argument("--pairs", type=int, default=6, help="pairs per benchmark in the galleries")

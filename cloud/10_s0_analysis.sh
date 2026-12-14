@@ -8,7 +8,7 @@
 #   S0-3  training-free roll anchor: pure rotation against real parallax
 # Usage:
 #   bash cloud/10_s0_analysis.sh /data/egomatch_work
-#   RESOLUTIONS="256 320" MAX_BATCH=4 PAIRS=4 bash cloud/10_s0_analysis.sh J:/ego_feature_matching     # local dry run
+#   RESOLUTIONS="256 320" MAX_BATCH=4 PAIRS=4 bash cloud/10_s0_analysis.sh ./workspace     # local dry run
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

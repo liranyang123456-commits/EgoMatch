@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 2026-12-10 01:45 (zcode): split for the parallel follow-ups (job 201 took 5.7 h for all six benchmarks): this file keeps MegaDepth, job
-# 269 ScanNet, job 258 the other four benchmarks.  The release of 242 below is a no-op once queue/zcode_dispatcher.sh has
+# 2026-12-10 01:45: split for the parallel follow-ups (job 201 took 5.7 h for all six benchmarks): this file keeps MegaDepth, job
+# 269 ScanNet, job 258 the other four benchmarks.  The release of 242 below is a no-op once queue/dispatcher.sh has
 # moved it.
 # 241_xcross_s3init_bench: the main-table arms of the cross-read-out model of job 247 (runs/s3x_cross_from_abl) on the
 # pairs of the main table (job 201's selection: every 6th MegaDepth / ScanNet pair, 3 pairs a scene on the endoscopy

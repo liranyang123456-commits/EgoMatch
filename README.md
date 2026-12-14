@@ -1,75 +1,71 @@
-# EgoMatch
+# EgoMatch: Decoupling Camera Ego-Motion for Generalizable Feature Extraction and Matching
 
-EgoMatch estimates the camera ego-motion of an image pair once and hands it to a **frozen** extractor or matcher
-as a constraint on where to search. No matcher weight is changed.
+EgoMatch decouples global camera ego-motion once per image pair and supplies it to **frozen** feature extractors and matchers as an explicit search constraint without modifying any matcher weights.
 
-The decoupler, **EpiHDec**, predicts the relative roll, the two-view epipolar geometry, and a per-pixel search
-distribution along epipolar lines in one forward pass, without depth supervision: grid-aligned DINOv2 plus a CNN
-stem, 2-D rotary cross-view attention with a geometry token, closed-form homography and multi-seed essential-matrix
-solvers with analytical Jacobians, and a 17-hypothesis sweep along each epipolar ray. Three training-free
-interfaces pass the prediction to a matcher: canonical de-rolling, an anisotropic epipolar bias on attention
-logits, and two-hypothesis RANSAC-inlier arbitration (`Sel`).
+Our lightweight depth-free decoupler, **EpiHDec**, estimates relative in-plane roll, two-view epipolar geometry, and per-cell ray search distributions in a single forward pass (~96 ms in `bf16` on an A100 GPU) by combining a grid-aligned DINOv2 + residual CNN encoder, 2-D rotary cross-view attention with a global geometry token, closed-form homography and 105-seed essential-matrix solvers with analytical Jacobians and $5\times 5$ pose covariance, and a 17-hypothesis 1-D parallax sweep along epipolar rays. Three training-free interfaces condition arbitrary frozen matchers:
 
-Checkpoints: [Release v1.0](https://github.com/liranyang123456-commits/EgoMatch/releases)
-(`epihdec_x_step40000.pt`, `epihdec_l_step40000.pt`).
+1. **Principal-point canonical de-rolling** (with optional $|\hat{\theta}| \ge T$ threshold gating)
+2. **Uncertainty-gated anisotropic epipolar–parallax attention-logit bias** (with per-match static-rigidity weights)
+3. **Two-hypothesis RANSAC-inlier arbitration (`Sel`)**
 
-## Repository layout
+Pretrained checkpoints (`epihdec_x_step40000.pt`, `epihdec_l_step40000.pt`, scene-disjoint `epihdec_x_mdclean_step40000.pt`, and second-seed `epihdec_x_seed2_step40000.pt`): [Releases](https://github.com/liranyang123456-commits/EgoMatch/releases).
+
+## Repository Layout
 
 ```text
-egomatch/   python package: geometry, decoupler (EpiHDec), losses, conditioning interfaces,
-            bench (pairs, metrics, matcher wrappers, arms), data loaders, synthetic data, unit tests
-tools/      run_bench.py (benchmarks and arms), external_match.py (external matchers),
-            traj_bench.py (trajectory chaining), qualitative_roll.py, latency tools
-train/      train_decoupler.py
-probes/     diagnostic probes
-cloud/      reproduction pipeline for one A100: bootstrap, data download, weights, job queue;
-            cloud/tip/: scene-disjoint MegaDepth training data and RoMa v2 with EpiHDec-X
-docs/       design notes
+egomatch/   core package: two-view geometry, EpiHDec decoupler, losses, conditioning interfaces,
+            benchmarking harness (dataset loaders, PoseLib metrics, matcher wrappers), unit tests
+tools/      run_bench.py (unified identical-pair benchmark runner), external_match.py (external SOTA matchers),
+            traj_bench.py (chained camera trajectories), roll_search.py, finetune_eloftr.py, dataset audit tools
+train/      train_decoupler.py (two-stage depth-free training)
+probes/     controlled ground-truth ego-motion diagnostic probes (Section III)
+cloud/      end-to-end single-A100 reproduction scripts, dataset preparation, and job definitions;
+            cloud/tip/: 140-scene disjoint MegaDepth training and RoMa v2 + EpiHDec-X evaluation
 ```
 
 ## Installation
 
-Python 3.10, PyTorch >= 2.2 (bf16 on Ampere GPUs), plus numpy, opencv-python, matplotlib, poselib, einops.
+Requires Python >= 3.10 and PyTorch >= 2.2 (`bf16` recommended on Ampere+ GPUs), together with `numpy`, `opencv-python`, `matplotlib`, `poselib`, and `einops`.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install torch --index-url https://download.pytorch.org/whl/cu121
 pip install numpy opencv-python matplotlib poselib einops
-python egomatch/tests/test_decoupler.py      # unit tests; most need no GPU
+
+# Run unit tests (CPU-compatible)
+python egomatch/tests/test_decoupler.py
+python egomatch/tests/test_geometry.py
+python egomatch/tests/test_conditioning.py
+python egomatch/tests/test_bench.py
 ```
 
-The DINOv2 ViT-B/14 weights are loaded from `EGOMATCH_WEIGHTS_DIR` (see `cloud/02_weights.sh`).
+DINOv2 ViT-B/14 weights are loaded from `EGOMATCH_WEIGHTS_DIR` (see `cloud/02_weights.sh`).
 
-## Evaluation
+## Identical-Pair Evaluation
 
 ```bash
-# frozen ELoFTR on MegaDepth-1500 at 0 and 60 degrees roll: plain, SIFT bootstrap, EpiHDec, exact roll
+# Evaluate frozen EfficientLoFTR on MegaDepth-1500 at 0 and 60 degrees roll:
+# plain matcher, SIFT homography bootstrap, EpiHDec-X de-rolling, and exact-roll oracle
 python tools/run_bench.py --bench megadepth1500 --root <data>/megadepth_1500 --step 6 \
     --methods eloftr --arms raw deroll_sift deroll_model deroll_oracle --roll 0 60 \
     --epihdec epihdec_x_step40000.pt --out results/bench/md_eloftr
 ```
 
-Each run writes `records.jsonl` (one line per pair, method, and arm) and `summary.json`. Poses are estimated
-with PoseLib (1 px epipolar / 2 px reprojection threshold); a failed estimate counts as 90 degrees.
+Every run produces per-pair logs in `records.jsonl` and aggregated metrics in `summary.json`. Relative poses are estimated via PoseLib essential-matrix RANSAC (1-px epipolar, 2-px reprojection threshold, failed estimates scored at 90 degrees); planar HPatches pairs are scored by MAGSAC homography corner transfer error (`Correct@3`).
 
-## Training
+## Two-Stage Training
 
 ```bash
-bash cloud/11_train_decoupler.sh <workspace>     # see cloud/recipe.sh and cloud/jobs/ for the exact schedules
+bash cloud/11_train_decoupler.sh <workspace>     # see cloud/recipe.sh and cloud/jobs/ for full schedules
 ```
 
-EpiHDec-X: 5,000 updates at 2e-4 followed by 20,000 updates at 5e-5 (128 pairs per update) on MegaDepth
-(scenes 0015 and 0022), 14 handheld TUM RGB-D sequences, and the simulated endoscopy set EgoDeform.
-EpiHDec-L: 14,500 + 20,000 updates with the local read-out. ScanNet is not used for training.
+- **EpiHDec-X**: 5,000 Stage-1 updates at `2e-4` + 20,000 Stage-2 updates at `5e-5` (effective batch size 128 pairs/update) on MegaDepth (scenes `0015`/`0022`, or 140 disjoint scenes in `cloud/tip/`), 14 handheld TUM RGB-D sequences, and 171 simulated endoscopy scenes from EgoDeform.
+- **EpiHDec-L**: 14,500 Stage-1 + 20,000 Stage-2 updates with pre-attention local descriptor readout.
 
-## Datasets
+## Benchmarks (12 Suites)
 
-The datasets themselves are not in this repository. `cloud/01_download_data.sh` prepares the public ones:
-MegaDepth, ScanNet-1500 (test split; terms of use apply), TUM RGB-D, 7-Scenes, HPatches, YFCC100M,
-KITTI odometry, and Bonn RGB-D Dynamic. SCARED and StereoMIS must be obtained under their own licenses.
-The simulated endoscopy set EgoDeform is rendered with the EgoDeform-Sim generator
-(https://github.com/liranyang123456-commits/EgoRecon-XL) on C3VDv2 colon meshes.
+Public benchmark preparation is automated in `cloud/01_download_data.sh`: MegaDepth-1500, ScanNet-1500 (official Terms of Use apply), TUM RGB-D (pairwise and 12,159 chained trajectory links), 7-Scenes, HPatches, YFCC100M (4 unseen landmarks), KITTI Odometry, Bonn RGB-D Dynamic, and MPI-Sintel. Clinical endoscopy benchmarks (SCARED, StereoMIS) follow their respective dataset licenses, and simulated deforming endoscopy (EgoDeform) is rendered on C3VDv2 colon meshes via [EgoDeform-Sim](https://github.com/liranyang123456-commits/EgoRecon-XL).
 
 ## License
 
-MIT (see `LICENSE`). Third-party matchers keep their own licenses.
+Released under the MIT License (see `LICENSE`). Third-party baseline matchers retain their original licenses.

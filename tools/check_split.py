@@ -1,7 +1,7 @@
-"""Do the training indices of the decoupler hold images of the benchmark's test pairs?  (zcode, 2026-12-11; read-only)
+"""Do the training indices of the decoupler hold images of the benchmark's test pairs?
 
-    python tools/zcode_check_split.py megadepth --train <megadepth_train>/indices --test <megadepth_1500>/index
-    python tools/zcode_check_split.py scannet   --train <scannet_train>/indices   --test <scannet_1500>/index
+    python tools/check_split.py megadepth --train <megadepth_train>/indices --test <megadepth_1500>/index
+    python tools/check_split.py scannet   --train <scannet_train>/indices   --test <scannet_1500>/index
 
 megadepth: both directories hold LoFTR-style scene indices (image_paths, pair_infos).  Per test index file: its images,
 how many of them a training index file holds (by file name, per scene) and how many of its pairs are also training pairs.

@@ -1,7 +1,6 @@
 """Does the MPI Sintel benchmark read correctly -- flow direction, occlusion convention, chaining over several frames?
-(zcode, 2026-12-11; run once on every copy of the data, before any benchmark run on it)
 
-    python tools/zcode_check_sintel.py --root <datasets>/sintel [--passes clean final] [--gaps 1 3] [--pairs 12]
+    python tools/check_sintel.py --root <datasets>/sintel [--passes clean final] [--gaps 1 3] [--pairs 12]
                                         [--json out.json]
 
 1. layout: sequences per pass, frames, flow / occlusion files (a flow file and an occlusion mask per frame except the last).

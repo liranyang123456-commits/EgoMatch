@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 2026-12-12 (TIP agent): RoMa v2 with the EpiHDec-X de-roll on the identical pairs of the SOTA table.  The roll estimate
+# 2026-12-12: RoMa v2 with the EpiHDec-X de-roll on the identical pairs of the SOTA table.  The roll estimate
 # of every pair is read from the model-247 runs of that table (c247x_*, final4_hpatches); image 1 of the exported roll
 # pairs (results/export/roll_*) is un-rolled by it (tip_extra/tip_romav2x.py export), RoMa v2 matches the un-rolled pair
 # in its own environment, the matches are carried back into the rolled image (tip_romav2x.py map) and scored by

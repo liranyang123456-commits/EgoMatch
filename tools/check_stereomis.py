@@ -1,7 +1,6 @@
 """Does the StereoMIS tracking subset read correctly -- calibration, pose convention, camera axes?
-(zcode, 2026-12-11; run once on every copy of the data, before any benchmark run on it)
 
-    python tools/zcode_check_stereomis.py --root <tracking root> --calib <StereoMIS_0_0_1> [--sequences P2_0 P3_1]
+    python tools/check_stereomis.py --root <tracking root> --calib <StereoMIS_0_0_1> [--sequences P2_0 P3_1]
                                           [--json out.json] [--device cpu]
 
 The tracking subset holds ``<seq>/video_frames/<id>l.png`` (640x512) and ``<seq>/groundtruth.txt``

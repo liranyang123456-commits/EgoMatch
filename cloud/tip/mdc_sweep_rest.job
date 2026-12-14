@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 2026-12-12 (TIP agent) PROPOSED: roll sweeps of the scene-disjoint model (run s3x_cross_mdclean) on the other five
+# 2026-12-12 PROPOSED: roll sweeps of the scene-disjoint model (run s3x_cross_mdclean) on the other five
 # domains of the SOTA table, on the pairs of c247x_* / sel247_hp: ScanNet-1500, TUM RGB-D, 7-Scenes, endoscopy, HPatches;
-# rolls 0 30 60 90 135 180; SP+LG, ELoFTR, RoMa; arms raw / deroll_model.  With zzzzzzzzz_mdc_mdsweep (MegaDepth) this
+# rolls 0 30 60 90 135 180; SP+LG, ELoFTR, RoMa; arms raw / deroll_model.  With mdc_mdsweep (MegaDepth) this
 # decides whether the scene-disjoint model can replace model 247 in every table.  Waits for the final checkpoint itself,
 # so it can sit in an idle lane.  Several hours of GPU next to the trainings.
 #   -> results/bench/mdc_sweep_{sn,tum,7s,sim,hp}

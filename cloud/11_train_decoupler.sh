@@ -21,7 +21,7 @@
 # Usage:
 #   bash cloud/11_train_decoupler.sh /data/egomatch_work
 #   HEIGHT=640 WIDTH=832 bash cloud/11_train_decoupler.sh /data/egomatch_work          # more resolution, fewer pairs
-#   STEPS=8 HEIGHT=256 WIDTH=320 MAX_BATCH=2 WORKERS=0 ARCH=dinov2_s RUN_NAME=dryrun bash cloud/11_train_decoupler.sh J:/ego_feature_matching
+#   STEPS=8 HEIGHT=256 WIDTH=320 MAX_BATCH=2 WORKERS=0 ARCH=dinov2_s RUN_NAME=dryrun bash cloud/11_train_decoupler.sh ./workspace
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

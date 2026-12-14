@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 2026-12-12 (TIP agent): main table of MegaDepth-1500 with the scene-disjoint copy of model 247 (run s3x_cross_mdclean,
+# 2026-12-12: main table of MegaDepth-1500 with the scene-disjoint copy of model 247 (run s3x_cross_mdclean,
 # step 80,000 passes = 20,000 updates): the same call as zzzzzz_c247s1_megadepth1500 (nine matchers, every arm, rolls 0
 # and 60, step 6).  Evaluation only.
 set -uo pipefail

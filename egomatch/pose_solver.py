@@ -1,8 +1,7 @@
 """Differentiable weighted pose solver.
 
-Adapted from the Levenberg-Marquardt solver of the user's EgoRecon model
-(``L:/ego_motion_re3D/scripts/egorecon_model.py``). Changes: scale-invariant damping, configurable step
-limits, and the final normal matrix / residual variance are returned so the pose covariance is available.
+Batched Levenberg-Marquardt solver with scale-invariant damping, configurable step limits,
+and analytical normal-matrix / residual-variance output for 5-DoF pose covariance estimation.
 """
 from __future__ import annotations
 
