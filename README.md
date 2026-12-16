@@ -8,7 +8,7 @@ Our lightweight depth-free decoupler, **EpiHDec**, estimates relative in-plane r
 2. **Uncertainty-gated anisotropic epipolar–parallax attention-logit bias** (with per-match static-rigidity weights)
 3. **Two-hypothesis RANSAC-inlier arbitration (`Sel`)**
 
-Pretrained checkpoints (`epihdec_x_step40000.pt`, `epihdec_l_step40000.pt`, scene-disjoint `epihdec_x_mdclean_step40000.pt`, and second-seed `epihdec_x_seed2_step40000.pt`): [Releases](https://github.com/liranyang123456-commits/EgoMatch/releases).
+Pretrained checkpoints are in the [v1.0 release](https://github.com/liranyang123456-commits/EgoMatch/releases/tag/v1.0): `epihdec_x_step40000.pt` (EpiHDec-X, used for all main results) and `epihdec_l_step40000.pt` (EpiHDec-L), with `SHA256SUMS.txt`. The scene-disjoint and second-seed EpiHDec-X checkpoints reported in the supplementary material are not part of this release; they can be retrained with the same two-stage recipe, on the 140 scene-disjoint MegaDepth scenes prepared by `cloud/tip/mdclean_prepare.sh` or with `--seed 20261204` in `train/train_decoupler.py`.
 
 ## Repository Layout
 
