@@ -50,7 +50,8 @@ def estimate_pose_cv2(kpts0, kpts1, K0, K1, thresh_px=1.0, conf=0.99999):
 
 
 def estimate_pose_poselib(kpts0, kpts1, K0, K1, thresh_px=1.0):
-    """poselib protocol of RoMa / MUFM: max_epipolar_error = 1 px, max_reproj_error = 2 px, >= 8 inliers."""
+    """poselib protocol of RoMa / MUFM: max_epipolar_error = 1 px, max_reproj_error = 2 px; a pose with fewer than
+    8 inliers is rejected explicitly (poselib ignores an unknown min_inliers option)."""
     import poselib
     kpts0, kpts1 = np.asarray(kpts0, np.float64), np.asarray(kpts1, np.float64)
     if len(kpts0) < 9:
@@ -62,11 +63,10 @@ def estimate_pose_poselib(kpts0, kpts1, K0, K1, thresh_px=1.0):
     try:
         pose, info = poselib.estimate_relative_pose(
             kpts0, kpts1, cam(K0), cam(K1),
-            ransac_opt={"max_reproj_error": 2 * thresh_px, "max_epipolar_error": thresh_px, "min_inliers": 8,
-                        "max_iterations": 10000})
+            ransac_opt={"max_reproj_error": 2 * thresh_px, "max_epipolar_error": thresh_px, "max_iterations": 10000})
     except Exception:  # noqa: BLE001 -- poselib raises on degenerate input
         return None
-    if pose is None:
+    if pose is None or int(info.get("num_inliers", 0)) < 8:     # poselib has no min_inliers option: enforce it here
         return None
     return np.asarray(pose.R), np.asarray(pose.t).ravel(), np.asarray(info.pop("inliers", [])) > 0
 

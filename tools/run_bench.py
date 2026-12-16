@@ -117,7 +117,11 @@ def aggregate(records):
     if not records:
         return out
     out["skipped"] = sum("skipped" in r for r in records)            # selection arms whose de-rolls all failed on the pair
-    good = [r for r in records if "error" not in r and "skipped" not in r]
+    for r in records:                                                 # a pair without a result is a failure: score it at 90
+        if "error" in r:                                              # degrees, as in the paper, instead of dropping it
+            for k in ("pose_err_poselib", "pose_err_cv2"):
+                r.setdefault(k, 90.0)
+    good = [r for r in records if "skipped" not in r]
     if not good:
         return out
     out["n_mean"] = float(np.mean([r["n"] for r in good]))

@@ -563,7 +563,7 @@ def link_stream(pairs, methods, suite, runner, roll, out, name, out_dir, log_eve
         est = runner.run(rolled, float(roll))
         for m in methods:
             for a in ("raw", "ours"):
-                if a == "ours" and m not in ours_all:
+                if a == "ours" and not ours_all:
                     continue
                 record(store, (m, a), *match_arm(suite, m, a, rolled, est))
         if k % log_every == 0:
@@ -718,7 +718,7 @@ def gpu_caches(args, ckpt, out_dir):
         methods = args.world_methods.replace(",", " ").split()
         suite = new_suite(methods)
         try:
-            jobs = P.egodeform_jobs(str(data / "egodeform_stride16"), per_scene=1)
+            jobs = P.egodeform_jobs(str(data / "egodeform_stride16"), per_sequence=1)
             root, scene, version = jobs[0][0], jobs[0][1], jobs[0][2]
             if not Path(root).is_dir():
                 raise FileNotFoundError(root)
